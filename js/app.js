@@ -734,7 +734,12 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
   const btn = $('#btn-analyze-save');
   btn.disabled = true;
   const orig = btn.textContent;
-  btn.textContent = 'AI 解盤與同步中...';
+  const startedAt = Date.now();
+  btn.textContent = 'AI 解盤中（0s）...';
+  const tickTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - startedAt) / 1000);
+    btn.textContent = `AI 解盤中（${sec}s）...`;
+  }, 1000);
   try {
     const res = await AiEngine.execute('analyzeQimen', aiPayload);
     if (res.needsCopyModal) {
@@ -747,9 +752,10 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
       updateStatusUI();
     }
   } catch (err) {
-    toast(err.message, 'error', 5000);
-    if (err.code === 'NEED_LOGIN') openModal('modal-auth');
+    toast(err.message, 'error', 5500);
+    if (err.code === 'NEED_LOGIN') openAuthModal();
   } finally {
+    clearInterval(tickTimer);
     btn.disabled = false;
     btn.textContent = orig;
   }
