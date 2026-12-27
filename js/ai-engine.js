@@ -67,11 +67,43 @@ export function parsePastedAiOutput(action, rawText) {
   return { raw: clean };
 }
 
-async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
-  const targetModel = (model || 'gemini-2.5-flash').trim();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+let cachedGeminiAutoModel = '';
 
-  const res = await fetch(url, {
+async function discoverGeminiFlashModel(apiKey) {
+  if (cachedGeminiAutoModel) return cachedGeminiAutoModel;
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+  if (!res.ok) throw new Error(`無法查詢可用 Gemini 模型 (${res.status})`);
+  const json = await res.json();
+  const eligible = (json.models || [])
+    .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+    .map((m) => String(m.name || '').replace(/^models\//, ''))
+    .filter((n) => n.startsWith('gemini-') && !/(embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation)/i.test(n));
+  if (!eligible.length) throw new Error('此 Gemini API Key 目前無可用的文字生成模型。');
+  if (eligible.includes('gemini-flash-latest')) {
+    cachedGeminiAutoModel = 'gemini-flash-latest';
+    return cachedGeminiAutoModel;
+  }
+  const score = (name) => {
+    const m = name.match(/gemini-(\d+)(?:\.(\d+))?/i);
+    let s = (m ? Number(m[1]) : 0) * 1000 + (m && m[2] ? Number(m[2]) : 0) * 100;
+    if (/flash/i.test(name)) s += 500;
+    if (/lite/i.test(name)) s -= 80;
+    if (/preview|exp/i.test(name)) s -= 20;
+    if (/pro/i.test(name)) s -= 200;
+    return s;
+  };
+  eligible.sort((a, b) => score(b) - score(a));
+  cachedGeminiAutoModel = eligible[0];
+  return cachedGeminiAutoModel;
+}
+
+async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
+  const reqModel = (model || 'auto').trim();
+  let targetModel = (!reqModel || reqModel === 'auto' || reqModel === 'gemini-2.5-flash')
+    ? await discoverGeminiFlashModel(apiKey)
+    : reqModel;
+
+  const doFetch = (m) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -83,6 +115,13 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
       }
     })
   });
+
+  let res = await doFetch(targetModel);
+  if (res.status === 404) {
+    cachedGeminiAutoModel = '';
+    targetModel = await discoverGeminiFlashModel(apiKey);
+    res = await doFetch(targetModel);
+  }
 
   const text = await res.text();
   if (res.status === 429) {
@@ -161,7 +200,7 @@ async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) 
     },
     body: JSON.stringify({
       action,
-      model: model || 'gemini-2.5-flash',
+      model: model || 'auto',
       systemPrompt,
       userParts
     })
@@ -267,7 +306,7 @@ export const AiEngine = {
     if (aiMode === 'VIP') {
       const res = await callOfficialVipProxy({
         action,
-        model: 'gemini-2.5-flash',
+        model: 'auto',
         systemPrompt,
         userParts
       });

@@ -323,7 +323,7 @@ export const ApiClient = {
       aiMode: 'COPY',       // 'COPY' | 'BYOK' | 'VIP'
       byokProvider: 'gemini', // 'gemini' | 'openai'
       geminiKey: '',
-      geminiModel: 'gemini-2.5-flash',
+      geminiModel: 'auto',
       openaiBaseUrl: 'https://api.openai.com/v1',
       openaiKey: '',
       openaiModel: 'gpt-4o-mini',

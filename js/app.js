@@ -1403,7 +1403,7 @@ function openSettingsModal(initialTab = 'ai') {
 
   $('#cfg-byok-provider').value = cfg.byokProvider || 'gemini';
   $('#cfg-gemini-key').value = cfg.geminiKey || '';
-  $('#cfg-gemini-model').value = cfg.geminiModel || 'gemini-2.5-flash';
+  $('#cfg-gemini-model').value = cfg.geminiModel || 'auto';
   $('#cfg-openai-base').value = cfg.openaiBaseUrl || 'https://api.openai.com/v1';
   $('#cfg-openai-key').value = cfg.openaiKey || '';
   $('#cfg-openai-model').value = cfg.openaiModel || 'gpt-4o-mini';
@@ -2066,7 +2066,7 @@ function bindEvents() {
       aiMode: state.draftAiMode,
       byokProvider: $('#cfg-byok-provider').value,
       geminiKey: $('#cfg-gemini-key').value.trim(),
-      geminiModel: $('#cfg-gemini-model').value.trim() || 'gemini-2.5-flash',
+      geminiModel: $('#cfg-gemini-model').value.trim() || 'auto',
       openaiBaseUrl: $('#cfg-openai-base').value.trim() || 'https://api.openai.com/v1',
       openaiKey: $('#cfg-openai-key').value.trim(),
       openaiModel: $('#cfg-openai-model').value.trim() || 'gpt-4o-mini'
@@ -2081,7 +2081,7 @@ function bindEvents() {
       aiMode: 'BYOK',
       byokProvider: $('#cfg-byok-provider').value,
       geminiKey: $('#cfg-gemini-key').value.trim(),
-      geminiModel: $('#cfg-gemini-model').value.trim() || 'gemini-2.5-flash',
+      geminiModel: $('#cfg-gemini-model').value.trim() || 'auto',
       openaiBaseUrl: $('#cfg-openai-base').value.trim() || 'https://api.openai.com/v1',
       openaiKey: $('#cfg-openai-key').value.trim(),
       openaiModel: $('#cfg-openai-model').value.trim() || 'gpt-4o-mini'
