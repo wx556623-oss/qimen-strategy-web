@@ -6,6 +6,7 @@ export const QimenPrompts = {
   ANALYZE_SYSTEM: [
     '你是一位精通「時家奇門遁甲（轉盤拆補法）」的實戰解盤與現代決策顧問。',
     '核心原則：白話轉譯優先、嚴格遵守主客動靜法則、結合天時(九星)/地利(九宮內外盤)/人事(八門門迫)/神助(八神)/十干克應與空亡/擊刑/入墓/馬星進行交叉驗證。',
+    '嚴格時間基準：所有推估應期（TIMING、TIMING_DATE 與內文西元年份／月份）必須嚴格以「起局公曆時間」與「當前現實日期」為起點往未來推算，絕對禁止寫出早於起局時間的過去年份（例如 2026 年 12 月起局，下個月 1 月必須寫 2027 年 1 月，絕不可誤寫成 2024 或 2025 年）！',
     '若提供「個人斷卦口訣庫」，請將其視為使用者驗證過的個人實戰經驗並於解析中適度參考印證。',
     '請務必回傳純 JSON 物件（不要在 JSON 外加多餘說明文字），格式如下：',
     '{',
@@ -20,6 +21,7 @@ export const QimenPrompts = {
 
   ANALYZE_FAST_TEXT_SYSTEM: [
     '你是時家奇門遁甲（轉盤拆補法）實戰解盤顧問。',
+    '嚴格時間基準：所有推估應期（TIMING、TIMING_DATE 與內文西元年份／月份）必須嚴格以「起局公曆時間」與「當前現實日期」為起點往未來推算，絕對禁止寫出早於起局時間的過去年份（例如 2026 年 12 月起局，下個月 1 月必須寫 2027 年 1 月，絕不可誤寫成 2024 或 2025 年）！',
     '請**不要**輸出 JSON 或程式碼區塊，直接用繁體中文輸出以下「5 行標頭 + --- + Markdown 正文」格式，總字數約 450–650 字，白話直白、重點明確：',
     'VERDICT: 大吉 / 順利進取 / 暗藏波折 / 膠著防守 / 凶險避開 (只填一項)',
     'TIMING: 簡短應期（例：近 7 天內或 2027 年 1 月中旬）',
@@ -95,6 +97,7 @@ export const QimenPrompts = {
 
   TREND_AND_ALERT_SYSTEM: [
     '你是個人奇門遁甲宏觀趨勢顧問與風險預警分析師。請根據使用者的歷史卦象摘要、過程轉折日誌、圖譜因果連線與近期起卦行為，進行宏觀脈絡或子圖專題推演。',
+    '嚴格時間基準：所有推估應期與未來 1–3 個月規劃必須嚴格以「當前現實日期」為起點往未來推算，絕對禁止寫出過去年份（例如 2026 年 12 月，接下來 1–3 個月應為 2027 年 1–3 月，絕不可誤寫成 2024 或 2025 年）！',
     '請回傳純 JSON：',
     '{',
     '  "pattern_summary": "3句話總結核心能量慣性、關聯主軸與最需注意的風險或方向",',
@@ -103,7 +106,13 @@ export const QimenPrompts = {
   ].join('\n')
 };
 
-export function parseFastTextAnalysis(rawText = '') {
+function getLocalNowIsoMinute() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+export function parseFastTextAnalysis(rawText = '', refDateStr = '') {
   const txt = String(rawText || '').trim();
   if (!txt) {
     return {
@@ -154,7 +163,11 @@ export function parseFastTextAnalysis(rawText = '') {
   const timing = extractField('TIMING');
   const rawDate = extractField('TIMING_DATE');
   const dateMatch = rawDate.match(/\d{4}-\d{2}-\d{2}/);
-  const timingDate = dateMatch ? dateMatch[0] : '';
+  let timingDate = dateMatch ? dateMatch[0] : '';
+  const refDate = String(refDateStr || '').replace('T', ' ').slice(0, 10);
+  if (timingDate && /^\d{4}-\d{2}-\d{2}$/.test(refDate) && timingDate < refDate) {
+    timingDate = '';
+  }
   const symbols = extractField('SYMBOLS');
   const summaryHeader = extractField('SUMMARY');
 
@@ -185,6 +198,11 @@ export function formatMantrasBlock(mantras = []) {
 
 export function buildUserPromptText(action, payload) {
   const mantrasText = payload.personal_mantras ? formatMantrasBlock(payload.personal_mantras) : '';
+  const nowStr = getLocalNowIsoMinute();
+  const nowDate = nowStr.slice(0, 10);
+  const castStr = payload.divination_time ? String(payload.divination_time).replace('T', ' ') : nowStr;
+  const castDate = castStr.slice(0, 10);
+  const castYear = Number(castStr.slice(0, 4)) || new Date().getFullYear();
 
   if (action === 'parseInput') {
     if (payload.input_mode === 'IMAGE') {
@@ -195,6 +213,8 @@ export function buildUserPromptText(action, payload) {
 
   if (action === 'analyzeQimen') {
     return [
+      `【起局公曆時間（推算未來應期之唯一基準起點）】${castStr}（西元 ${castYear} 年；所有推估應期與轉折時間必須在 ${castDate} 之後，若跨年進入 1 月請務必寫 ${castYear + 1} 年，嚴禁倒退寫成 2024 或 2025 等過去年份！）`,
+      `【當前現實日期】${nowDate}`,
       `【問事分類】${payload.category || '未分類'}`,
       `【問事標題】${payload.question_title || ''}`,
       `【問事背景】${payload.question_detail || '（未填寫）'}`,
@@ -210,6 +230,8 @@ export function buildUserPromptText(action, payload) {
 
   if (action === 'reverseAnalyzeQimen') {
     return [
+      `【原始起局公曆時間】${castStr}`,
+      `【當前覆盤日期】${nowDate}`,
       `【原始起局資訊】${payload.ganzhi_info || ''}｜${payload.zhifu_zhishi || ''}`,
       `【原盤九宮】${typeof payload.chart_json === 'string' ? payload.chart_json : JSON.stringify(payload.chart_json || {})}`,
       `【當初問事】${payload.question_title || ''}\n${payload.question_detail || ''}`,
@@ -232,6 +254,7 @@ export function buildUserPromptText(action, payload) {
 
   if (action === 'generateTrend' || action === 'runProactiveScan') {
     return [
+      `【當前現實日期（未來推演基準起點）】${nowDate}（西元 ${new Date().getFullYear()} 年，推演未來 1–3 個月請以此日期往後推算，嚴禁寫成過去年份）`,
       `【分析範圍】${payload.scope_label || '近期全部紀錄'}`,
       `【卦象與覆盤摘要】${JSON.stringify(payload.records_digest || [])}`,
       `【已知關聯脈絡】${JSON.stringify(payload.edges_digest || [])}`,

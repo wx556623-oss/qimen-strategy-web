@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qimen-strategy-v2.2.9';
+const CACHE_NAME = 'qimen-strategy-v2.3.0';
 const CORE_ASSETS = [
   './',
   './index.html',

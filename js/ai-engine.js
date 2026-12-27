@@ -436,7 +436,7 @@ export const AiEngine = {
         userParts: [{ text: baseUserText }]
       });
       const rawText = String(res.data?.text || res.data?.raw || '').trim();
-      const parsed = parseFastTextAnalysis(rawText);
+      const parsed = parseFastTextAnalysis(rawText, payload.divination_time || '');
       if (!parsed.key_symbols && payload.key_symbols) {
         parsed.key_symbols = payload.key_symbols;
       }

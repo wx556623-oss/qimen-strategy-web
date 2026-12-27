@@ -827,6 +827,7 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
         category,
         question_title: title,
         question_detail: detail,
+        divination_time: $('#cast-datetime').value || '',
         ganzhi_info: state.currentChart.ganzhi_info || '',
         zhifu_zhishi: state.currentChart.zhifu_zhishi || '',
         chart_json: JSON.stringify({ palaces: state.currentChart.palaces || {} }),
@@ -1956,6 +1957,7 @@ function bindEvents() {
       category: r.category,
       question_title: r.question_title,
       question_detail: r.question_detail,
+      divination_time: r.divination_time || '',
       ganzhi_info: r.ganzhi_info,
       zhifu_zhishi: r.zhifu_zhishi,
       chart_json: r.chart_json,
@@ -2111,6 +2113,7 @@ function bindEvents() {
 
     const payload = {
       record_id: r.record_id,
+      divination_time: r.divination_time || '',
       ganzhi_info: r.ganzhi_info,
       zhifu_zhishi: r.zhifu_zhishi,
       chart_json: r.chart_json,
