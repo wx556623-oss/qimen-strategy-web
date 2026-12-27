@@ -33,6 +33,7 @@ const state = {
   activeTab: 'cast',
   inputMode: 'AUTO',
   currentChart: null,
+  chartManuallyEdited: false,
   currentImageBase64: '',
   currentImageMime: 'image/jpeg',
   currentImageUrl: '',
@@ -528,6 +529,7 @@ function savePalaceEditor() {
     flags
   };
   renderNinePalaces(state.currentChart, '#qimen-grid', { editable: true });
+  state.chartManuallyEdited = true;
   closeModal('modal-palace-edit');
   toast('已更新宮位盤象校驗', 'success', 1800);
 }
@@ -535,8 +537,10 @@ function savePalaceEditor() {
 function runAutoCast() {
   const dtVal = $('#cast-datetime').value;
   const dateObj = dtVal ? new Date(dtVal) : new Date();
+  if (Number.isNaN(dateObj.getTime())) return;
   try {
     state.currentChart = castQimenFromDate(dateObj);
+    state.chartManuallyEdited = false;
     renderNinePalaces(state.currentChart, '#qimen-grid', { editable: true });
   } catch (err) {
     toast('自動起局錯誤：' + err.message, 'error');
@@ -695,7 +699,7 @@ function normalizeAiAnalyzeResult(rawRes) {
 
 // ---------- 儲存與解盤流程 ----------
 async function saveCastRecord({ aiRes = null, isQuickDraft = false }) {
-  if (!state.currentChart) runAutoCast();
+  if (!state.currentChart || (state.inputMode === 'AUTO' && !state.chartManuallyEdited)) runAutoCast();
   const normalizedAi = aiRes ? normalizeAiAnalyzeResult(aiRes) : null;
   const title = isQuickDraft
     ? `快速鎖盤草稿 (${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })})`
@@ -772,7 +776,7 @@ function renderCastResultBox(normalizedAi, recPayload) {
 }
 
 async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, forceCopy = false, retryRecordId = null } = {}) {
-  if (!state.currentChart) runAutoCast();
+  if (!state.currentChart || (state.inputMode === 'AUTO' && !state.chartManuallyEdited)) runAutoCast();
   const title = isQuickDraft
     ? `快速鎖盤草稿 (${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })})`
     : ($('#q-title').value.trim() || '未命名問事');
@@ -1762,13 +1766,21 @@ function bindEvents() {
     };
   });
 
+  const onCastDateChange = () => {
+    if (state.inputMode === 'AUTO' && $('#cast-datetime').value) {
+      runAutoCast();
+    }
+  };
+  $('#cast-datetime').onchange = onCastDateChange;
+  $('#cast-datetime').oninput = onCastDateChange;
   $('#btn-now-time').onclick = () => {
     const now = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     $('#cast-datetime').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
     runAutoCast();
+    toast('已設為現在時間並更新盤面', 'success', 1800);
   };
-  $('#btn-run-cast').onclick = runAutoCast;
+  if ($('#btn-run-cast')) $('#btn-run-cast').onclick = runAutoCast;
   $('#btn-parse-text').onclick = () => runParseInput('TEXT');
   $('#btn-parse-text-copy').onclick = () => runParseInput('TEXT', { forceCopy: true });
   $('#chart-image-input').onchange = (e) => handleImageSelected(e.target.files[0]);
@@ -1789,6 +1801,7 @@ function bindEvents() {
     state.currentChart.zhifu_zhishi = $('#me-zhifu').value.trim();
     state.currentChart.key_symbols = $('#me-symbols').value.trim();
     renderNinePalaces(state.currentChart, '#qimen-grid', { editable: true });
+    state.chartManuallyEdited = true;
     closeModal('modal-meta-edit');
     toast('已更新盤頭干支資訊', 'success', 1800);
   };

@@ -21,7 +21,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="./css/styles.css?v=2.2.6" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.2.7" />
 </head>
 <body class="min-h-screen bg-[#0b1120] text-slate-200">
   <!-- Toast Container -->
@@ -145,11 +145,10 @@
               <!-- Mode AUTO -->
               <div id="panel-mode-AUTO" class="flex flex-wrap gap-2 items-end">
                 <div class="flex-1 min-w-[210px]">
-                  <label class="block text-xs text-slate-400 mb-1">起局時間（時家奇門・轉盤拆補法）</label>
+                  <label class="block text-xs text-slate-400 mb-1">起局時間（可手動調整任意日期與時間，修改後自動更新盤面）</label>
                   <input id="cast-datetime" type="datetime-local" class="w-full field-input px-3 py-2 text-sm" />
                 </div>
-                <button id="btn-now-time" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">此刻</button>
-                <button id="btn-run-cast" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition">立即起局</button>
+                <button id="btn-now-time" class="px-3.5 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold transition">設為現在時間</button>
               </div>
 
               <!-- Mode TEXT -->
@@ -972,6 +971,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=2.2.6"></script>
+  <script type="module" src="./js/app.js?v=2.2.7"></script>
 </body>
 </html>
