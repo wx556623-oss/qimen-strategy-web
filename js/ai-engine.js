@@ -111,16 +111,16 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
     ? await discoverGeminiFlashModel(apiKey)
     : reqModel;
 
-  const doFetch = async (m, withThinkingBudget = true) => {
+  const doFetch = async (m, thinkingCfg = { thinkingLevel: 'low' }) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 75000);
+    const timer = setTimeout(() => controller.abort(), 50000);
     const generationConfig = {
       temperature: 0.4,
-      maxOutputTokens: 4096,
+      maxOutputTokens: 3600,
       responseMimeType: 'application/json'
     };
-    if (withThinkingBudget) {
-      generationConfig.thinkingConfig = { thinkingBudget: 1024 };
+    if (thinkingCfg) {
+      generationConfig.thinkingConfig = thinkingCfg;
     }
     try {
       return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
@@ -135,7 +135,7 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
       });
     } catch (e) {
       if (e && e.name === 'AbortError') {
-        throw new Error('AI 深度思考逾時（超過 75 秒），請再試一次。');
+        throw new Error('AI 思考逾時（超過 50 秒），請再試一次。');
       }
       throw e;
     } finally {
@@ -143,15 +143,21 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
     }
   };
 
-  let res = await doFetch(targetModel, true);
-  if (res.status === 400) {
-    res = await doFetch(targetModel, false);
-  }
-  if (res.status === 404) {
+  const tryModes = async (m) => {
+    for (const tc of [{ thinkingLevel: 'low' }, { thinkingBudget: 1024 }, null]) {
+      const r = await doFetch(m, tc);
+      if (r.status !== 400) return r;
+      const errTxt = await r.clone().text();
+      if (!/thinking|config|budget|level/i.test(errTxt)) return r;
+    }
+    return doFetch(m, null);
+  };
+
+  let res = await tryModes(targetModel);
+  if (res.status === 404 || res.status === 503) {
     cachedGeminiAutoModel = '';
     targetModel = await discoverGeminiFlashModel(apiKey);
-    res = await doFetch(targetModel, true);
-    if (res.status === 400) res = await doFetch(targetModel, false);
+    res = await tryModes(targetModel);
   }
 
   const text = await res.text();
@@ -223,7 +229,7 @@ async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) 
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 85000);
+  const timer = setTimeout(() => controller.abort(), 95000);
   let res;
   try {
     res = await fetch(`${sbUrl.replace(/\/+$/, '')}/functions/v1/qimen-ai-proxy`, {

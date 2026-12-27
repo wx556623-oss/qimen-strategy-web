@@ -21,7 +21,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="./css/styles.css?v=2.2.5" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.2.6" />
 </head>
 <body class="min-h-screen bg-[#0b1120] text-slate-200">
   <!-- Toast Container -->
@@ -268,14 +268,27 @@
               <div class="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin shrink-0"></div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
-                  <span id="cast-progress-stage" class="text-sm font-bold text-amber-300">步驟 1/2：AI 正在深度推演九宮盤象...</span>
+                  <span id="cast-progress-stage" class="text-sm font-bold text-amber-300">步驟 1/2：已鎖定盤面存入歷史紀錄，AI 正在深度推演...</span>
                   <span id="cast-progress-elapsed" class="text-xs font-mono text-slate-300 shrink-0">0s</span>
                 </div>
-                <p id="cast-progress-desc" class="text-xs text-slate-400 mt-0.5">正在交叉判讀用神、九星八門、十干克應與應期（深度思考約需 10～35 秒，請勿關閉頁面）</p>
+                <p id="cast-progress-desc" class="text-xs text-slate-400 mt-0.5">正在交叉判讀用神、九星八門、十干克應與應期（若主模型繁忙將自動切換備援模型）</p>
               </div>
             </div>
             <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
               <div id="cast-progress-bar" class="h-full bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 rounded-full transition-all duration-700" style="width: 12%"></div>
+            </div>
+          </div>
+
+          <!-- AI Error / Retry Box (keeps saved draft safe in history!) -->
+          <div id="cast-error-box" class="hidden mt-4 glass-card border-rose-500/45 bg-rose-950/30 p-4 lg:p-5 space-y-3">
+            <div class="space-y-1">
+              <h3 class="text-sm font-bold text-rose-300">AI 解盤暫時未完成（此筆盤面已安全存入歷史紀錄）</h3>
+              <p id="cast-error-msg" class="text-xs text-rose-100/90 leading-relaxed"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-retry-pending-ai" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">立即重試 AI 解盤</button>
+              <button id="btn-pending-use-copy" class="px-3.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 text-xs font-semibold">改用免費複製提詞</button>
+              <button id="btn-pending-open-history" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs">查看已存紀錄</button>
             </div>
           </div>
 
@@ -489,6 +502,10 @@
       </div>
 
       <div id="md-summary" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-sm text-amber-100 leading-relaxed"></div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <button id="btn-detail-reanalyze" class="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 text-xs font-semibold">補跑／重新 AI 實戰解盤</button>
+        <span id="md-reanalyze-status" class="text-[11px] text-slate-400"></span>
+      </div>
 
       <!-- Compact Original 9-Palace Grid -->
       <details id="md-chart-details" class="bg-slate-950/70 border border-slate-800 rounded-xl p-3" open>
@@ -955,6 +972,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=2.2.5"></script>
+  <script type="module" src="./js/app.js?v=2.2.6"></script>
 </body>
 </html>
