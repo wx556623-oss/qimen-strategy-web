@@ -61,7 +61,11 @@ let cachedGeminiModelList = [];
 
 function scoreGeminiOrGemmaModel(name) {
   let s = 0;
-  if (/^gemini-.*flash-lite/i.test(name)) {
+  if (/^gemini-3\.1-flash-lite$/i.test(name)) {
+    s += 10500;
+  } else if (/^gemini-2\.5-flash-lite$/i.test(name)) {
+    s += 10200;
+  } else if (/^gemini-.*flash-lite/i.test(name)) {
     s += 10000;
   } else if (/^gemini-(2\.5|2\.0|3\.5)-flash$/i.test(name)) {
     s += 6000;
@@ -95,7 +99,7 @@ async function discoverGeminiFlashModels(apiKey, { hasImage = false } = {}) {
     const eligible = (json.models || [])
       .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
       .map((m) => String(m.name || '').replace(/^models\//, ''))
-      .filter((n) => (n.startsWith('gemini-') || n.startsWith('gemma-3-')) && !/(embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation|thinking)/i.test(n));
+      .filter((n) => (n.startsWith('gemini-') || n.startsWith('gemma-3-')) && !/(embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation|-image\b|thinking)/i.test(n));
     if (!eligible.length) throw new Error('此 Gemini API Key 目前無可用的文字生成模型。');
     eligible.sort((a, b) => scoreGeminiOrGemmaModel(b) - scoreGeminiOrGemmaModel(a));
     cachedGeminiModelList = Array.from(new Set(eligible)).slice(0, 8);
