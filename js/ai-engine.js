@@ -97,22 +97,30 @@ async function discoverGeminiFlashModel(apiKey) {
   return cachedGeminiAutoModel;
 }
 
+function extractGeminiOutputText(gemJson) {
+  const parts = gemJson?.candidates?.[0]?.content?.parts || [];
+  const answerParts = parts.filter((p) => !p.thought && typeof p.text === 'string');
+  if (answerParts.length) return answerParts.map((p) => p.text).join('\n').trim();
+  const anyText = parts.filter((p) => typeof p.text === 'string');
+  return anyText.map((p) => p.text).join('\n').trim();
+}
+
 async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
   const reqModel = (model || 'auto').trim();
   let targetModel = (!reqModel || reqModel === 'auto' || reqModel === 'gemini-2.5-flash')
     ? await discoverGeminiFlashModel(apiKey)
     : reqModel;
 
-  const doFetch = async (m, withThinkingOff = true) => {
+  const doFetch = async (m, withThinkingBudget = true) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 50000);
+    const timer = setTimeout(() => controller.abort(), 75000);
     const generationConfig = {
       temperature: 0.4,
-      maxOutputTokens: 2400,
+      maxOutputTokens: 4096,
       responseMimeType: 'application/json'
     };
-    if (withThinkingOff) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    if (withThinkingBudget) {
+      generationConfig.thinkingConfig = { thinkingBudget: 1024 };
     }
     try {
       return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
@@ -127,7 +135,7 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
       });
     } catch (e) {
       if (e && e.name === 'AbortError') {
-        throw new Error('AI 伺服器回應逾時（超過 50 秒），請再試一次。');
+        throw new Error('AI 深度思考逾時（超過 75 秒），請再試一次。');
       }
       throw e;
     } finally {
@@ -137,7 +145,6 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
 
   let res = await doFetch(targetModel, true);
   if (res.status === 400) {
-    // 部分模型不支援 thinkingBudget: 0，自動移除後重試
     res = await doFetch(targetModel, false);
   }
   if (res.status === 404) {
@@ -161,10 +168,10 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
   }
 
   const json = JSON.parse(text);
-  const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const rawText = extractGeminiOutputText(json);
   const parsed = extractJsonFromText(rawText);
-  if (!parsed) throw new Error('Gemini 回傳內容不是有效 JSON，請重試。');
-  return parsed;
+  if (parsed) return parsed;
+  return { raw: rawText };
 }
 
 async function callOpenAiCompatible({ baseUrl, apiKey, model, systemPrompt, userText, imageBase64, mimeType }) {
@@ -216,7 +223,7 @@ async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) 
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 55000);
+  const timer = setTimeout(() => controller.abort(), 85000);
   let res;
   try {
     res = await fetch(`${sbUrl.replace(/\/+$/, '')}/functions/v1/qimen-ai-proxy`, {
@@ -236,7 +243,7 @@ async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) 
     });
   } catch (e) {
     if (e && e.name === 'AbortError') {
-      const err = new Error('AI 伺服器回應逾時（超過 55 秒），請稍後再試（若已扣點系統會自動退回）。');
+      const err = new Error('AI 深度思考逾時（超過 85 秒），請稍後再試（若已扣點系統會自動退回）。');
       err.code = 'TIMEOUT';
       throw err;
     }

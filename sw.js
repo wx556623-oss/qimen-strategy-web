@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qimen-strategy-v2.2.4';
+const CACHE_NAME = 'qimen-strategy-v2.2.5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -49,7 +49,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-While-Revalidate for local assets & CDN scripts
+  // Network-First for HTML / JS / CSS so updates take effect immediately on reload
+  const isCodeOrNav = req.mode === 'navigate' || /\.(html|js|css)(\?|$)/i.test(url.pathname + url.search);
+  if (isCodeOrNav && url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((c) => c || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
+    );
+    return;
+  }
+
+  // Stale-While-Revalidate for images, icons & CDN scripts
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req)
