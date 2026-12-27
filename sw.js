@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qimen-strategy-v2.2.1';
+const CACHE_NAME = 'qimen-strategy-v2.2.2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,8 @@ const CORE_ASSETS = [
   './js/ai-engine.js',
   './js/prompts.js',
   './js/qimen-engine.js',
-  './js/ics-export.js'
+  './js/ics-export.js',
+  './js/voice-input.js'
 ];
 
 self.addEventListener('install', (event) => {

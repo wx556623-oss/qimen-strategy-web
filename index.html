@@ -195,19 +195,43 @@
 
             <!-- Right: Question Form -->
             <div class="xl:col-span-5 glass-card p-4 space-y-3.5">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-sm font-bold text-slate-100">問事背景與追蹤設定</h2>
-                <span id="cast-ai-chip" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold">模式 A</span>
+                <div class="flex items-center gap-1.5">
+                  <select id="voice-lang-select" title="語音輸入辨識語言" class="field-input px-2 py-0.5 text-[10px] text-slate-300">
+                    <option value="zh-TW">🎙 繁中</option>
+                    <option value="zh-CN">🎙 簡中</option>
+                    <option value="en-US">🎙 EN</option>
+                  </select>
+                  <span id="cast-ai-chip" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold">模式 A</span>
+                </div>
               </div>
 
+              <div id="voice-interim-bar" class="hidden voice-interim"></div>
+
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <input id="q-title" type="text" placeholder="問事標題（例：合夥開店選址評估）" class="sm:col-span-2 field-input px-3 py-2 text-sm" />
+                <div class="sm:col-span-2 flex gap-1.5 items-center">
+                  <input id="q-title" type="text" placeholder="問事標題（例：合夥開店選址評估）" class="flex-1 min-w-0 field-input px-3 py-2 text-sm" />
+                  <button type="button" data-voice-target="q-title" data-voice-rec-label="⏹" title="語音輸入標題" class="voice-btn shrink-0 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-sm">🎙</button>
+                </div>
                 <select id="q-category" class="field-input px-3 py-2 text-sm"></select>
               </div>
 
-              <textarea id="q-detail" rows="4" placeholder="詳細背景、目前遇到的狀況、已知條件、關鍵選項或內心顧慮..." class="w-full field-input p-3 text-sm"></textarea>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="q-detail" class="text-[11px] text-slate-400">詳細背景與已知條件</label>
+                  <button type="button" data-voice-target="q-detail" data-voice-rec-label="⏹ 停止口述" class="voice-btn px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-[11px] font-semibold">🎙 語音口述背景</button>
+                </div>
+                <textarea id="q-detail" rows="4" placeholder="詳細背景、目前遇到的狀況、已知條件、關鍵選項或內心顧慮...（也可以直接點右上角「語音口述背景」）" class="w-full field-input p-3 text-sm"></textarea>
+              </div>
 
-              <textarea id="q-notes" rows="2" placeholder="當下看盤直覺與筆記（選填，日後覆盤對照用）..." class="w-full field-input p-2.5 text-xs"></textarea>
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="q-notes" class="text-[11px] text-slate-400">當下看盤直覺與筆記（選填）</label>
+                  <button type="button" data-voice-target="q-notes" data-voice-rec-label="⏹ 停止" class="voice-btn px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[10px]">🎙 語音</button>
+                </div>
+                <textarea id="q-notes" rows="2" placeholder="當下看盤直覺與筆記（選填，日後覆盤對照用）..." class="w-full field-input p-2.5 text-xs"></textarea>
+              </div>
 
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
@@ -382,8 +406,11 @@
               </label>
             </div>
             <div class="flex flex-wrap gap-2">
-              <input id="mantra-tag" type="text" placeholder="標籤（如：求財）" class="field-input px-2.5 py-1.5 text-xs w-28" />
-              <input id="mantra-text" type="text" placeholder="輸入你的實戰斷卦口訣或體悟..." class="field-input px-3 py-1.5 text-xs flex-1 min-w-[200px]" />
+              <input id="mantra-tag" type="text" placeholder="標籤（如：求財）" class="field-input px-2.5 py-1.5 text-xs w-24 sm:w-28" />
+              <div class="flex gap-1.5 flex-1 min-w-[200px]">
+                <input id="mantra-text" type="text" placeholder="輸入你的實戰斷卦口訣或體悟..." class="field-input px-3 py-1.5 text-xs flex-1 min-w-0" />
+                <button type="button" data-voice-target="mantra-text" data-voice-rec-label="⏹" title="語音輸入口訣" class="voice-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs">🎙</button>
+              </div>
               <button id="btn-add-mantra" class="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold">新增口訣</button>
             </div>
             <div id="mantras-list" class="space-y-2"></div>
@@ -476,7 +503,8 @@
             <input id="log-next-remind" type="date" title="順便更新下次提醒日" class="field-input px-2.5 py-1.5 text-xs" />
           </div>
           <div class="flex flex-wrap gap-2">
-            <input id="log-content" type="text" placeholder="紀錄遇到什麼關卡、怎麼解決，或轉變了什麼做法..." class="field-input flex-1 min-w-[180px] px-3 py-1.5 text-xs" />
+            <input id="log-content" type="text" placeholder="紀錄遇到什麼關卡、怎麼解決，或轉變了什麼做法..." class="field-input flex-1 min-w-[160px] px-3 py-1.5 text-xs" />
+            <button type="button" data-voice-target="log-content" data-voice-rec-label="⏹" title="語音輸入進度節點" class="voice-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs">🎙</button>
             <button id="btn-add-log" class="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold">新增節點</button>
           </div>
         </div>
@@ -501,8 +529,20 @@
           <input id="rev-next-remind" type="date" title="下次追蹤提醒日期" class="field-input px-3 py-1.5 text-xs" />
         </div>
         <textarea id="rev-notes" rows="2" placeholder="當下看盤筆記..." class="w-full field-input p-2.5 text-xs"></textarea>
-        <textarea id="rev-outcome" rows="2" placeholder="事後實際結果..." class="w-full field-input p-2.5 text-xs"></textarea>
-        <textarea id="rev-reflection" rows="2" placeholder="事後反推心得（例如：原來那次卡關其實是鋪墊下一件事...）" class="w-full field-input p-2.5 text-xs"></textarea>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="rev-outcome" class="text-[11px] text-slate-400">事後實際結果</label>
+            <button type="button" data-voice-target="rev-outcome" data-voice-rec-label="⏹ 停止" class="voice-btn px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-[10px]">🎙 語音輸入</button>
+          </div>
+          <textarea id="rev-outcome" rows="2" placeholder="事後實際結果..." class="w-full field-input p-2.5 text-xs"></textarea>
+        </div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="rev-reflection" class="text-[11px] text-slate-400">事後反推心得</label>
+            <button type="button" data-voice-target="rev-reflection" data-voice-rec-label="⏹ 停止" class="voice-btn px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-[10px]">🎙 語音輸入</button>
+          </div>
+          <textarea id="rev-reflection" rows="2" placeholder="事後反推心得（例如：原來那次卡關其實是鋪墊下一件事...）" class="w-full field-input p-2.5 text-xs"></textarea>
+        </div>
         <div class="flex flex-wrap gap-2 items-center justify-between pt-1">
           <div class="flex flex-wrap gap-2">
             <button id="btn-save-review" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">儲存覆盤更新</button>
@@ -681,8 +721,9 @@
       <div id="auth-guest-view" class="space-y-3 text-xs">
         <p class="text-slate-400 leading-relaxed">登入免費雲端會員後，你的起卦紀錄、時間軸、圖譜與口訣庫將透過權限隔離（RLS）自動跨手機與電腦同步。</p>
         <button id="btn-google-login" class="w-full py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 transition">
-          <span>G</span><span>使用 Google 帳號一鍵登入</span>
+          <span>G</span><span id="google-login-label">使用 Google 帳號一鍵登入</span>
         </button>
+        <p id="google-auth-hint" class="hidden text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 leading-relaxed"></p>
         <div class="flex items-center gap-2 text-slate-500 text-[10px]">
           <div class="h-px flex-1 bg-slate-800"></div><span>或使用 Email 登入／註冊</span><div class="h-px flex-1 bg-slate-800"></div>
         </div>

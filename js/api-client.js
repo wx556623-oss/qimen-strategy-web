@@ -448,9 +448,34 @@ export const ApiClient = {
     return data;
   },
 
+  async checkAuthProviders() {
+    const cfg = this.getConfig();
+    const url = (cfg.supabaseUrl || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+    const key = cfg.supabaseKey || DEFAULT_SUPABASE_KEY;
+    try {
+      const res = await fetch(`${url}/auth/v1/settings`, {
+        headers: { apikey: key }
+      });
+      if (!res.ok) return { google: null, email: true };
+      const data = await res.json();
+      return {
+        google: Boolean(data?.external?.google),
+        email: data?.external?.email !== false
+      };
+    } catch {
+      return { google: null, email: true };
+    }
+  },
+
   async signInWithGoogle() {
     const sb = ensureSupabase();
     if (!sb) throw new Error('Supabase 尚未載入，請確認網路連線。');
+    const providers = await this.checkAuthProviders();
+    if (providers.google === false) {
+      const err = new Error('Google 一鍵登入尚未於 Supabase 後台開通（需填入 Google Cloud OAuth 憑證），請先改用下方 Email 登入或免費註冊。');
+      err.code = 'GOOGLE_NOT_ENABLED';
+      throw err;
+    }
     const redirectTo = window.location.origin + window.location.pathname;
     const { data, error } = await sb.auth.signInWithOAuth({
       provider: 'google',

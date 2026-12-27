@@ -2,6 +2,7 @@ import { castQimenFromDate, PALACE_META } from './qimen-engine.js';
 import { ApiClient, DEFAULT_CATEGORIES, DEFAULT_MANTRAS } from './api-client.js';
 import { AiEngine } from './ai-engine.js';
 import { downloadRecordIcs } from './ics-export.js';
+import { VoiceInput } from './voice-input.js';
 
 const LUOSHU_ORDER = [4, 9, 2, 3, 5, 7, 8, 1, 6];
 const ALL_FLAGS = ['日干', '時干', '空亡', '馬星', '擊刑', '入墓', '門迫'];
@@ -1450,6 +1451,73 @@ function syncSettingsHighlight() {
   });
 }
 
+async function refreshGoogleAuthAvailability() {
+  const providers = await ApiClient.checkAuthProviders();
+  const btn = $('#btn-google-login');
+  const label = $('#google-login-label');
+  const hint = $('#google-auth-hint');
+  if (!btn || !label || !hint) return;
+  if (providers.google === false) {
+    label.textContent = '使用 Google 帳號一鍵登入（尚未開通）';
+    btn.classList.add('opacity-75');
+    hint.classList.remove('hidden');
+    hint.textContent = '提醒：站方尚未於 Supabase 後台填入 Google OAuth 憑證，目前請先使用下方「Email 登入／免費註冊」即可立即跨裝置同步。';
+  } else {
+    label.textContent = '使用 Google 帳號一鍵登入';
+    btn.classList.remove('opacity-75');
+    hint.classList.add('hidden');
+  }
+}
+
+function openAuthModal() {
+  openModal('modal-auth');
+  refreshGoogleAuthAvailability();
+}
+
+function bindVoiceControls() {
+  const langSelect = $('#voice-lang-select');
+  if (langSelect) {
+    langSelect.value = VoiceInput.getLang();
+    langSelect.onchange = () => {
+      VoiceInput.setLang(langSelect.value);
+      toast(`已切換語音辨識語言：${langSelect.options[langSelect.selectedIndex].text.replace('🎙 ', '')}`, 'info', 2000);
+    };
+  }
+
+  const interimBar = $('#voice-interim-bar');
+  $$('[data-voice-target]').forEach((btn) => {
+    btn.onclick = () => {
+      const targetEl = document.getElementById(btn.dataset.voiceTarget);
+      if (!targetEl) return;
+      VoiceInput.toggle(targetEl, btn, {
+        onStatus: (status) => {
+          if (status === 'listening') {
+            toast('開始語音輸入，說完再點一次按鈕停止', 'info', 2400);
+            if (interimBar && ['q-title', 'q-detail', 'q-notes'].includes(targetEl.id)) {
+              interimBar.classList.remove('hidden');
+              interimBar.textContent = '🎙 正在聆聽中，請開始說話...';
+            }
+          } else {
+            if (interimBar) {
+              interimBar.classList.add('hidden');
+              interimBar.textContent = '';
+            }
+          }
+        },
+        onInterim: (text) => {
+          if (interimBar && ['q-title', 'q-detail', 'q-notes'].includes(targetEl.id)) {
+            interimBar.classList.remove('hidden');
+            interimBar.textContent = text ? `🎙 辨識中：${text}` : '🎙 正在聆聽中，請開始說話...';
+          }
+        },
+        onError: (msg) => {
+          toast(msg, 'warn', 4800);
+        }
+      });
+    };
+  });
+}
+
 // ---------- 事件綁定 ----------
 function bindEvents() {
   // Close modals
@@ -1471,8 +1539,8 @@ function bindEvents() {
 
   // Nav
   $$('.nav-btn').forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
-  $('#side-btn-auth').onclick = () => openModal('modal-auth');
-  $('#btn-open-auth').onclick = () => openModal('modal-auth');
+  $('#side-btn-auth').onclick = openAuthModal;
+  $('#btn-open-auth').onclick = openAuthModal;
   $('#side-btn-ai').onclick = () => openSettingsModal('ai');
   $('#side-btn-settings').onclick = () => openSettingsModal('ai');
   $('#btn-open-settings').onclick = () => openSettingsModal('ai');
@@ -1907,8 +1975,16 @@ function bindEvents() {
     try {
       await ApiClient.signInWithGoogle();
     } catch (err) {
-      toast('Google 登入尚未於後台啟用，請先使用 Email 登入或註冊。', 'warn', 5000);
-      $('#auth-status-msg').textContent = err.message || '請先改用 Email 登入';
+      if (err.code === 'GOOGLE_NOT_ENABLED') {
+        refreshGoogleAuthAvailability();
+        toast('Google 登入尚未於後台開通，請先使用下方 Email 登入／註冊。', 'warn', 5000);
+        $('#auth-status-msg').textContent = err.message;
+        const emailInput = $('#auth-email');
+        if (emailInput) emailInput.focus();
+      } else {
+        toast('Google 登入失敗：' + err.message, 'error', 5000);
+        $('#auth-status-msg').textContent = err.message || '請先改用 Email 登入';
+      }
     }
   };
   $('#btn-email-login').onclick = async () => {
@@ -1983,7 +2059,7 @@ function bindEvents() {
   $$('.storage-mode-card').forEach((c) => {
     c.onclick = () => { state.draftStorageMode = c.dataset.storage; syncSettingsHighlight(); };
   });
-  $('#btn-open-auth-from-cfg').onclick = () => { closeModal('modal-settings'); openModal('modal-auth'); };
+  $('#btn-open-auth-from-cfg').onclick = () => { closeModal('modal-settings'); openAuthModal(); };
 
   $('#btn-save-ai-cfg').onclick = () => {
     ApiClient.saveConfig({
@@ -2169,6 +2245,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   const paired = ApiClient.consumePairHash();
   initDefaults();
   bindEvents();
+  bindVoiceControls();
   switchTab('cast');
   runAutoCast();
 
@@ -2181,5 +2258,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     loadAllData();
   });
   updateStatusUI();
+  refreshGoogleAuthAvailability();
   await loadAllData();
 })();
