@@ -18,6 +18,21 @@ export const QimenPrompts = {
     '}'
   ].join('\n'),
 
+  ANALYZE_FAST_TEXT_SYSTEM: [
+    '你是時家奇門遁甲（轉盤拆補法）實戰解盤顧問。',
+    '請**不要**輸出 JSON 或程式碼區塊，直接用繁體中文輸出以下「5 行標頭 + --- + Markdown 正文」格式，總字數約 450–650 字，白話直白、重點明確：',
+    'VERDICT: 大吉 / 順利進取 / 暗藏波折 / 膠著防守 / 凶險避開 (只填一項)',
+    'TIMING: 簡短應期（例：近 7 天內或 2027 年 1 月中旬）',
+    'TIMING_DATE: YYYY-MM-DD（無法定日請留空）',
+    'SYMBOLS: 逗號分隔 4 到 6 個核心符號（例：日干落坎,開門,空亡,值符）',
+    'SUMMARY: 2 到 3 句直白白話結論（好不好做、該主動或防守、最大關鍵）',
+    '---',
+    '### ★ 白話速懂結論',
+    '### 一、用神與宮位關鍵剖析',
+    '### 二、應期與轉折訊號',
+    '### 三、具體行動與避坑建議'
+  ].join('\n'),
+
   ANALYZE_STAGE1_SYSTEM: [
     '你是時家奇門遁甲（轉盤拆補法）實戰顧問。這是快速第 1 階段「戰局速斷」，請只回傳精簡純 JSON（不要輸出長篇解析）：',
     '{',
@@ -87,6 +102,79 @@ export const QimenPrompts = {
     '}'
   ].join('\n')
 };
+
+export function parseFastTextAnalysis(rawText = '') {
+  const txt = String(rawText || '').trim();
+  if (!txt) {
+    return {
+      verdict_level: '尚未解盤',
+      predicted_timing: '',
+      predicted_timing_date: '',
+      key_symbols: '',
+      ai_summary: 'AI 回傳內容為空，請再試一次。',
+      ai_full_analysis: ''
+    };
+  }
+
+  // 相容 JSON 回覆（若模型仍輸出 JSON）
+  if (txt.startsWith('{') || txt.includes('```json')) {
+    const cleaned = txt.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    try {
+      const obj = JSON.parse(cleaned);
+      if (obj && typeof obj === 'object') {
+        return {
+          verdict_level: obj.verdict_level || '順利進取',
+          predicted_timing: obj.predicted_timing || '',
+          predicted_timing_date: obj.predicted_timing_date || '',
+          key_symbols: obj.key_symbols || '',
+          ai_summary: obj.ai_summary || '',
+          ai_full_analysis: obj.ai_full_analysis || obj.raw || ''
+        };
+      }
+    } catch {}
+  }
+
+  const lines = txt.split(/\r?\n/);
+  let sepIdx = lines.findIndex((l) => /^-{3,}\s*$/.test(l.trim()));
+  const headerLines = sepIdx >= 0 ? lines.slice(0, sepIdx) : lines.slice(0, 8);
+  const bodyLines = sepIdx >= 0 ? lines.slice(sepIdx + 1) : lines;
+
+  const extractField = (label) => {
+    const re = new RegExp(`^\\s*\\*{0,2}${label}\\*{0,2}\\s*[:：]\\s*(.*)$`, 'i');
+    for (const l of headerLines) {
+      const m = l.match(re);
+      if (m) return m[1].trim();
+    }
+    return '';
+  };
+
+  const validVerdicts = ['大吉', '順利進取', '暗藏波折', '膠著防守', '凶險避開'];
+  const rawVerdict = extractField('VERDICT');
+  const verdict = validVerdicts.find((v) => rawVerdict.includes(v)) || '順利進取';
+  const timing = extractField('TIMING');
+  const rawDate = extractField('TIMING_DATE');
+  const dateMatch = rawDate.match(/\d{4}-\d{2}-\d{2}/);
+  const timingDate = dateMatch ? dateMatch[0] : '';
+  const symbols = extractField('SYMBOLS');
+  const summaryHeader = extractField('SUMMARY');
+
+  const body = (sepIdx >= 0
+    ? bodyLines.join('\n')
+    : bodyLines.filter((l) => !/^\s*\*{0,2}(VERDICT|TIMING|TIMING_DATE|SYMBOLS|SUMMARY)\*{0,2}\s*[:：]/i.test(l)).join('\n')
+  ).trim();
+
+  const firstBodyLine = body.split(/\r?\n/).find((l) => l.trim() && !l.trim().startsWith('#')) || body.split(/\r?\n/)[0] || '';
+  const summary = summaryHeader || firstBodyLine.replace(/^#+\s*/, '').slice(0, 140) || '已完成解盤，請查看完整分析。';
+
+  return {
+    verdict_level: verdict,
+    predicted_timing: timing,
+    predicted_timing_date: timingDate,
+    key_symbols: symbols,
+    ai_summary: summary,
+    ai_full_analysis: body || txt
+  };
+}
 
 export function formatMantrasBlock(mantras = []) {
   const active = (mantras || []).filter((m) => m && m.text && m.enabled !== false);

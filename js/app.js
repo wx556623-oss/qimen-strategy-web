@@ -755,18 +755,19 @@ async function saveCastRecord({ aiRes = null, isQuickDraft = false }) {
 }
 
 function updateStagePills(currentStage = 0, completedUpTo = 0) {
+  const names = { 1: '① 鎖盤存檔', 2: '② 高速解盤', 3: '③ 組裝完成' };
   [1, 2, 3].forEach((n) => {
     const el = $(`#stage-pill-${n}`);
     if (!el) return;
     if (n <= completedUpTo) {
       el.className = 'px-2 py-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 text-center truncate font-semibold';
-      el.textContent = n === 1 ? '✓ ① 戰局速斷' : n === 2 ? '✓ ② 宮位剖析' : '✓ ③ 應期與行動';
+      el.textContent = `✓ ${names[n]}`;
     } else if (n === currentStage) {
       el.className = 'px-2 py-1 rounded-lg border border-amber-400 bg-amber-500/20 text-amber-200 text-center truncate font-bold';
-      el.textContent = n === 1 ? '⏳ ① 戰局速斷' : n === 2 ? '⏳ ② 宮位剖析' : '⏳ ③ 應期與行動';
+      el.textContent = `⏳ ${names[n]}`;
     } else {
       el.className = 'px-2 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-400 text-center truncate';
-      el.textContent = n === 1 ? '① 戰局速斷' : n === 2 ? '② 宮位剖析' : '③ 應期與行動';
+      el.textContent = names[n];
     }
   });
 }
@@ -847,10 +848,10 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
   hideCastError();
   updateStagePills(startFromStage, startFromStage - 1);
   showCastProgress({
-    stage: `準備啟動第 ${startFromStage}/3 段...`,
-    desc: '先將盤面安全存入歷史紀錄，每完成一段立刻顯示並同步（3 段合計只扣 1 點）',
+    stage: '準備啟動高速解盤...',
+    desc: '先將盤面安全存入歷史紀錄，再透過高速純文字通道解盤（成功才扣 1 點）',
     elapsedSec: 0,
-    percent: startFromStage === 1 ? 10 : startFromStage === 2 ? 42 : 74
+    percent: 12
   });
   $('#cast-progress-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
@@ -902,20 +903,20 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
 
   let activeStage = startFromStage;
   const stageLabels = {
-    1: '第 1/3 段：戰局速斷與白話結論',
-    2: '第 2/3 段：用神定位與宮位剖析',
-    3: '第 3/3 段：應期細節與行動建議'
+    1: '① 鎖盤存檔中...',
+    2: '② 高速解盤中（優先選用 Lite 高速模型）',
+    3: '③ 組裝完成並寫入歷史紀錄'
   };
-  btn.textContent = `執行第 ${activeStage}/3 段（0s）...`;
+  btn.textContent = `高速解盤中（0s）...`;
   const tickTimer = setInterval(() => {
     const sec = Math.floor((Date.now() - startedAt) / 1000);
-    btn.textContent = `第 ${activeStage}/3 段推演中（${sec}s）...`;
-    const basePct = activeStage === 1 ? 15 : activeStage === 2 ? 48 : 78;
+    btn.textContent = `高速解盤中（${sec}s）...`;
+    const basePct = activeStage === 1 ? 15 : activeStage === 2 ? 42 : 85;
     showCastProgress({
       stage: stageLabels[activeStage] || 'AI 組裝中...',
-      desc: '完成後立刻拼接至下方結果卡並存入歷史紀錄（3 段合計只扣 1 點）',
+      desc: '單次純文字高速通道（大幅降低逾時與配額衝突），成功才扣 1 點',
       elapsedSec: sec,
-      percent: Math.min(basePct + 20, basePct + sec * 1.4)
+      percent: Math.min(92, basePct + sec * 2)
     });
   }, 1000);
 
@@ -1002,7 +1003,7 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
     state.lastPendingCompletedStage = 0;
     state.lastPendingPartialData = null;
     hideCastError();
-    toast('3 段式 AI 實戰解盤已全數組裝完成並存檔！', 'success', 4200);
+    toast('AI 實戰解盤已完成並安全寫入歷史紀錄！', 'success', 4200);
     await loadAllData();
     if (res.remaining_credits !== undefined) {
       await ApiClient.refreshProfile();

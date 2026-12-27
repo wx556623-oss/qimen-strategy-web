@@ -6,7 +6,7 @@
  * - 另支援在「個人 GAS 模式」下選擇由個人 GAS 後端代理呼叫 AI
  */
 
-import { QimenPrompts, getSystemPrompt, buildUserPromptText, buildCopyablePrompt } from './prompts.js';
+import { QimenPrompts, getSystemPrompt, buildUserPromptText, buildCopyablePrompt, parseFastTextAnalysis } from './prompts.js';
 import { ApiClient, DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_KEY } from './api-client.js';
 
 export function extractJsonFromText(rawText = '') {
@@ -59,33 +59,52 @@ export function parsePastedAiOutput(action, rawText) {
 let cachedGeminiAutoModel = '';
 let cachedGeminiModelList = [];
 
-async function discoverGeminiFlashModels(apiKey) {
-  if (cachedGeminiModelList.length) {
-    return cachedGeminiAutoModel
-      ? [cachedGeminiAutoModel, ...cachedGeminiModelList.filter((m) => m !== cachedGeminiAutoModel)]
-      : cachedGeminiModelList;
+function scoreGeminiOrGemmaModel(name) {
+  let s = 0;
+  if (/^gemini-.*flash-lite/i.test(name)) {
+    s += 10000;
+  } else if (/^gemini-(2\.5|2\.0|3\.5)-flash$/i.test(name)) {
+    s += 6000;
+  } else if (/^gemini-flash-latest$/i.test(name)) {
+    s += 5000;
+  } else if (/^gemini-3\.(6|7|8)-flash/i.test(name)) {
+    s += 1000;
+  } else if (/^gemma-3-27b-it$/i.test(name)) {
+    s += 500;
+  } else if (/^gemma-3-12b-it$/i.test(name)) {
+    s += 400;
+  } else if (/^gemma-3-/i.test(name)) {
+    s += 300;
+  } else if (/flash/i.test(name)) {
+    s += 2000;
+  } else if (/pro/i.test(name)) {
+    s -= 300;
   }
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-  if (!res.ok) throw new Error(`無法查詢可用 Gemini 模型 (${res.status})`);
-  const json = await res.json();
-  const eligible = (json.models || [])
-    .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-    .map((m) => String(m.name || '').replace(/^models\//, ''))
-    .filter((n) => n.startsWith('gemini-') && !/(embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation|thinking)/i.test(n));
-  if (!eligible.length) throw new Error('此 Gemini API Key 目前無可用的文字生成模型。');
-  const score = (name) => {
-    const m = name.match(/gemini-(\d+)(?:\.(\d+))?/i);
-    let s = (m ? Number(m[1]) : 0) * 1000 + (m && m[2] ? Number(m[2]) : 0) * 100;
-    if (/flash-lite/i.test(name)) s += 620;
-    else if (/flash/i.test(name)) s += 500;
-    if (/preview|exp/i.test(name)) s -= 60;
-    if (/pro/i.test(name)) s -= 300;
-    if (name === 'gemini-flash-latest') s -= 120;
-    return s;
-  };
-  eligible.sort((a, b) => score(b) - score(a));
-  cachedGeminiModelList = eligible.slice(0, 4);
-  return cachedGeminiModelList;
+  const m = name.match(/(?:gemini|gemma)-(\d+)(?:\.(\d+))?/i);
+  if (m) s += Number(m[1]) * 10 + (m[2] ? Number(m[2]) : 0);
+  if (/latest/i.test(name)) s -= 80;
+  if (/preview|exp/i.test(name)) s -= 150;
+  return s;
+}
+
+async function discoverGeminiFlashModels(apiKey, { hasImage = false } = {}) {
+  if (!cachedGeminiModelList.length) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) throw new Error(`無法查詢可用 Gemini 模型 (${res.status})`);
+    const json = await res.json();
+    const eligible = (json.models || [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter((n) => (n.startsWith('gemini-') || n.startsWith('gemma-3-')) && !/(embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation|thinking)/i.test(n));
+    if (!eligible.length) throw new Error('此 Gemini API Key 目前無可用的文字生成模型。');
+    eligible.sort((a, b) => scoreGeminiOrGemmaModel(b) - scoreGeminiOrGemmaModel(a));
+    cachedGeminiModelList = Array.from(new Set(eligible)).slice(0, 8);
+  }
+  const ordered = cachedGeminiAutoModel
+    ? [cachedGeminiAutoModel, ...cachedGeminiModelList.filter((m) => m !== cachedGeminiAutoModel)]
+    : cachedGeminiModelList;
+  const filtered = hasImage ? ordered.filter((m) => !m.startsWith('gemma-')) : ordered;
+  return (filtered.length ? filtered : ordered).slice(0, 5);
 }
 
 function extractGeminiOutputText(gemJson) {
@@ -96,36 +115,49 @@ function extractGeminiOutputText(gemJson) {
   return anyText.map((p) => p.text).join('\n').trim();
 }
 
-async function callGeminiDirect({ apiKey, model, systemPrompt, userParts, responseFormat = 'json', isSubStage = false }) {
+async function callGeminiDirect({ apiKey, model, systemPrompt, userParts, responseFormat = 'json' }) {
   const reqModel = (model || 'auto').trim();
+  const hasImage = userParts.some((p) => p && p.inlineData);
+  const discovered = await discoverGeminiFlashModels(apiKey, { hasImage });
   const candidates = (!reqModel || reqModel === 'auto' || reqModel === 'gemini-2.5-flash')
-    ? await discoverGeminiFlashModels(apiKey)
-    : [reqModel, ...(await discoverGeminiFlashModels(apiKey))];
-  const unique = Array.from(new Set(candidates)).slice(0, 2);
+    ? discovered
+    : [reqModel, ...discovered];
+  const unique = Array.from(new Set(candidates)).slice(0, 5);
 
-  const modes = isSubStage
-    ? [{ thinkingLevel: 'MINIMAL' }, { thinkingBudget: 0 }, { thinkingBudget: 256 }, null]
-    : [{ thinkingLevel: 'low' }, { thinkingBudget: 512 }, null];
+  const geminiModes = [{ thinkingBudget: 0 }, { thinkingLevel: 'MINIMAL' }, null];
 
   const doFetch = async (m, thinkingCfg) => {
+    const isGemma = /^gemma-/i.test(m);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 40000);
-    const generationConfig = {
-      temperature: 0.4,
-      maxOutputTokens: isSubStage ? 1400 : 3000
-    };
-    if (responseFormat === 'json') generationConfig.responseMimeType = 'application/json';
-    if (thinkingCfg) generationConfig.thinkingConfig = thinkingCfg;
+    const timer = setTimeout(() => controller.abort(), 18000);
+    let bodyObj;
+    if (isGemma) {
+      const mergedParts = systemPrompt
+        ? [{ text: `${systemPrompt}\n\n---\n\n` }, ...userParts]
+        : userParts;
+      bodyObj = {
+        contents: [{ role: 'user', parts: mergedParts }],
+        generationConfig: { temperature: 0.4, maxOutputTokens: 2200 }
+      };
+    } else {
+      const generationConfig = {
+        temperature: 0.4,
+        maxOutputTokens: 2200
+      };
+      if (responseFormat === 'json') generationConfig.responseMimeType = 'application/json';
+      if (thinkingCfg) generationConfig.thinkingConfig = thinkingCfg;
+      bodyObj = {
+        systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
+        contents: [{ role: 'user', parts: userParts }],
+        generationConfig
+      };
+    }
     try {
       return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
-          contents: [{ role: 'user', parts: userParts }],
-          generationConfig
-        })
+        body: JSON.stringify(bodyObj)
       });
     } finally {
       clearTimeout(timer);
@@ -134,6 +166,8 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts, respon
 
   let lastErr = '';
   for (const m of unique) {
+    const isGemma = /^gemma-/i.test(m);
+    const modes = isGemma ? [null] : geminiModes;
     try {
       let res = null;
       for (const tc of modes) {
@@ -146,6 +180,10 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts, respon
         cachedGeminiAutoModel = m;
         const json = await res.json();
         const rawText = extractGeminiOutputText(json);
+        if (!rawText) {
+          lastErr = `${m} (empty)`;
+          continue;
+        }
         if (responseFormat === 'text') return { text: rawText };
         return extractJsonFromText(rawText) || { raw: rawText };
       }
@@ -156,11 +194,11 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts, respon
         throw new Error(`Gemini API 錯誤 (${res.status})：${text.slice(0, 220)}`);
       }
     } catch (e) {
-      lastErr = e && e.name === 'AbortError' ? `${m} 逾時` : (e.message || String(e));
+      lastErr = e && e.name === 'AbortError' ? `${m} 逾時 (>18s)` : (e.message || String(e));
       continue;
     }
   }
-  throw new Error(`Gemini 模型目前繁忙或逾時（${lastErr}），請稍後再試。`);
+  throw new Error(`Gemini 模型目前繁忙或配額已滿（${lastErr}），請稍後再試。`);
 }
 
 async function callOpenAiCompatible({ baseUrl, apiKey, model, systemPrompt, userText, imageBase64, mimeType, responseFormat = 'json' }) {
@@ -365,9 +403,9 @@ export const AiEngine = {
   },
 
   /**
-   * 3 段式高速解盤與即時組裝（支援斷點續跑，3 段合起來只扣 1 點）
+   * 單次高速純文字標頭＋Markdown 解盤（v2.2.9：大幅降低 RPM 與 JSON 逾時，保留三段進度回饋）
    */
-  async executeStagedAnalyze(payload, { startFromStage = 1, existingData = {}, onStageStart, onStageComplete } = {}) {
+  async executeStagedAnalyze(payload, { startFromStage = 1, onStageStart, onStageComplete } = {}) {
     const cfg = ApiClient.getConfig();
     if (cfg.storageMode === 'gas' && cfg.useGasAi && cfg.gasUrl && cfg.token) {
       const gasRes = await ApiClient.gasRequest('analyzeQimen', payload);
@@ -383,96 +421,31 @@ export const AiEngine = {
     }
 
     const baseUserText = buildUserPromptText('analyzeQimen', payload);
-    const assembled = {
-      verdict_level: existingData.verdict_level || '',
-      ai_summary: existingData.ai_summary || '',
-      predicted_timing: existingData.predicted_timing || '',
-      predicted_timing_date: existingData.predicted_timing_date || '',
-      key_symbols: existingData.key_symbols || payload.key_symbols || '',
-      part2: existingData.part2 || '',
-      part3: existingData.part3 || '',
-      ai_full_analysis: existingData.ai_full_analysis || ''
-    };
-    let lastCredits = undefined;
-    let lastModel = '';
-    let completedStage = startFromStage - 1;
-
-    const rebuildMarkdown = () => {
-      const chunks = [];
-      if (assembled.part2) chunks.push(assembled.part2.trim());
-      if (assembled.part3) chunks.push(assembled.part3.trim());
-      assembled.ai_full_analysis = chunks.join('\n\n');
-    };
-
     try {
-      // Stage 1: 極小 JSON 戰局速斷
-      if (startFromStage <= 1) {
-        if (onStageStart) onStageStart(1);
-        const res1 = await runSingleCall({
-          action: 'analyzeQimen',
-          subStep: 'stage1',
-          responseFormat: 'json',
-          systemPrompt: QimenPrompts.ANALYZE_STAGE1_SYSTEM,
-          userText: baseUserText,
-          userParts: [{ text: baseUserText }]
-        });
-        const d1 = res1.data || {};
-        assembled.verdict_level = d1.verdict_level || '順利進取';
-        assembled.ai_summary = d1.ai_summary || (d1.raw ? String(d1.raw).slice(0, 140) : '已完成速斷，正在補充詳解...');
-        assembled.predicted_timing = d1.predicted_timing || '';
-        assembled.predicted_timing_date = d1.predicted_timing_date || '';
-        assembled.key_symbols = d1.key_symbols || assembled.key_symbols;
-        if (res1.remaining_credits !== undefined) lastCredits = res1.remaining_credits;
-        if (res1.model_used) lastModel = res1.model_used;
-        completedStage = 1;
-        rebuildMarkdown();
-        if (onStageComplete) await onStageComplete(1, { ...assembled }, lastCredits, lastModel);
+      if (onStageStart) onStageStart(2);
+      const res = await runSingleCall({
+        action: 'analyzeQimen',
+        subStep: '',
+        responseFormat: 'text',
+        systemPrompt: QimenPrompts.ANALYZE_FAST_TEXT_SYSTEM,
+        userText: baseUserText,
+        userParts: [{ text: baseUserText }]
+      });
+      const rawText = String(res.data?.text || res.data?.raw || '').trim();
+      const parsed = parseFastTextAnalysis(rawText);
+      if (!parsed.key_symbols && payload.key_symbols) {
+        parsed.key_symbols = payload.key_symbols;
       }
-
-      // Stage 2: 純 Markdown 文字 - 用神與宮位剖析
-      if (startFromStage <= 2) {
-        if (onStageStart) onStageStart(2);
-        const ctx2 = `${baseUserText}\n\n【已產出之第 1 段結論（請保持論點一致，直接銜接細節）】\n吉凶：${assembled.verdict_level}\n結論：${assembled.ai_summary}`;
-        const res2 = await runSingleCall({
-          action: 'analyzeQimen',
-          subStep: 'stage2',
-          responseFormat: 'text',
-          systemPrompt: QimenPrompts.ANALYZE_STAGE2_SYSTEM,
-          userText: ctx2,
-          userParts: [{ text: ctx2 }]
-        });
-        assembled.part2 = String(res2.data?.text || '').trim();
-        if (res2.remaining_credits !== undefined) lastCredits = res2.remaining_credits;
-        if (res2.model_used) lastModel = res2.model_used;
-        completedStage = 2;
-        rebuildMarkdown();
-        if (onStageComplete) await onStageComplete(2, { ...assembled }, lastCredits, lastModel);
-      }
-
-      // Stage 3: 純 Markdown 文字 - 應期與行動建議
-      if (startFromStage <= 3) {
-        if (onStageStart) onStageStart(3);
-        const ctx3 = `${baseUserText}\n\n【已產出之前段重點（請直接銜接收尾，不要重複）】\n吉凶：${assembled.verdict_level}\n結論：${assembled.ai_summary}\n推估應期：${assembled.predicted_timing}`;
-        const res3 = await runSingleCall({
-          action: 'analyzeQimen',
-          subStep: 'stage3',
-          responseFormat: 'text',
-          systemPrompt: QimenPrompts.ANALYZE_STAGE3_SYSTEM,
-          userText: ctx3,
-          userParts: [{ text: ctx3 }]
-        });
-        assembled.part3 = String(res3.data?.text || '').trim();
-        if (res3.remaining_credits !== undefined) lastCredits = res3.remaining_credits;
-        if (res3.model_used) lastModel = res3.model_used;
-        completedStage = 3;
-        rebuildMarkdown();
-        if (onStageComplete) await onStageComplete(3, { ...assembled }, lastCredits, lastModel);
-      }
-
-      return { mode: aiMode, data: assembled, remaining_credits: lastCredits, model_used: lastModel };
+      if (onStageStart) onStageStart(3);
+      if (onStageComplete) await onStageComplete(3, { ...parsed }, res.remaining_credits, res.model_used || '');
+      return {
+        mode: aiMode,
+        data: parsed,
+        remaining_credits: res.remaining_credits,
+        model_used: res.model_used || ''
+      };
     } catch (err) {
-      err.completedStage = completedStage;
-      err.partialResult = { ...assembled };
+      err.completedStage = Math.max(0, startFromStage - 1);
       throw err;
     }
   },
