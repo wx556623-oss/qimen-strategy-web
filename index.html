@@ -21,7 +21,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="./css/styles.css?v=2.2.7" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.2.8" />
 </head>
 <body class="min-h-screen bg-[#0b1120] text-slate-200">
   <!-- Toast Container -->
@@ -261,17 +261,22 @@
             </div>
           </div>
 
-          <!-- Live AI Progress Box -->
+          <!-- Live AI Progress Box (3-Stage Assembly) -->
           <div id="cast-progress-box" class="hidden mt-4 glass-card border-amber-500/45 bg-slate-900/95 p-4 lg:p-5 space-y-3">
             <div class="flex items-center gap-3">
               <div class="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin shrink-0"></div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
-                  <span id="cast-progress-stage" class="text-sm font-bold text-amber-300">步驟 1/2：已鎖定盤面存入歷史紀錄，AI 正在深度推演...</span>
+                  <span id="cast-progress-stage" class="text-sm font-bold text-amber-300">準備啟動 3 段式快速解盤...</span>
                   <span id="cast-progress-elapsed" class="text-xs font-mono text-slate-300 shrink-0">0s</span>
                 </div>
-                <p id="cast-progress-desc" class="text-xs text-slate-400 mt-0.5">正在交叉判讀用神、九星八門、十干克應與應期（若主模型繁忙將自動切換備援模型）</p>
+                <p id="cast-progress-desc" class="text-xs text-slate-400 mt-0.5">每段完成立刻顯示並存入歷史紀錄，3 段合計只扣 1 點</p>
               </div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-[10px] sm:text-[11px]">
+              <div id="stage-pill-1" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-400 text-center truncate">① 戰局速斷</div>
+              <div id="stage-pill-2" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-400 text-center truncate">② 宮位剖析</div>
+              <div id="stage-pill-3" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-400 text-center truncate">③ 應期與行動</div>
             </div>
             <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
               <div id="cast-progress-bar" class="h-full bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 rounded-full transition-all duration-700" style="width: 12%"></div>
@@ -971,6 +976,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=2.2.7"></script>
+  <script type="module" src="./js/app.js?v=2.2.8"></script>
 </body>
 </html>

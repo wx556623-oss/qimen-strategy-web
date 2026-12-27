@@ -1,45 +1,34 @@
 /**
- * ai-engine.js - 三軌 AI 解盤引擎
+ * ai-engine.js - 三軌 AI 解盤引擎（支援 3 段式高速小任務＋頁面即時組裝）
  * - 模式 A (COPY): 免費一鍵複製專家提詞（貼到免費 ChatGPT / Gemini / Claude，再貼回匯入）
  * - 模式 B (BYOK): 使用者自帶 API Key（支援 Google Gemini 與 OpenAI 相容端點）
- * - 模式 C (VIP):  官方 Supabase Edge Function 代理通道（qimen-ai-proxy，自動扣點）
+ * - 模式 C (VIP):  官方 Supabase Edge Function 代理通道（qimen-ai-proxy，3 段合扣 1 點）
  * - 另支援在「個人 GAS 模式」下選擇由個人 GAS 後端代理呼叫 AI
  */
 
-import { getSystemPrompt, buildUserPromptText, buildCopyablePrompt } from './prompts.js';
+import { QimenPrompts, getSystemPrompt, buildUserPromptText, buildCopyablePrompt } from './prompts.js';
 import { ApiClient, DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_KEY } from './api-client.js';
 
 export function extractJsonFromText(rawText = '') {
   const txt = String(rawText || '').trim();
-  if (!txt) throw new Error('回覆內容為空');
-
-  // 1. 直接嘗試解析
+  if (!txt) return null;
   try { return JSON.parse(txt); } catch {}
-
-  // 2. 去掉 ```json ... ```
   const fenced = txt.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced && fenced[1]) {
     try { return JSON.parse(fenced[1].trim()); } catch {}
   }
-
-  // 3. 截取第一個 { 到最後一個 }
   const firstBrace = txt.indexOf('{');
   const lastBrace = txt.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace > firstBrace) {
     try { return JSON.parse(txt.slice(firstBrace, lastBrace + 1)); } catch {}
   }
-
   return null;
 }
 
-/**
- * 將使用者從外部 AI 貼回的文字（JSON 或一般 Markdown）轉成系統統一結構
- */
 export function parsePastedAiOutput(action, rawText) {
   const parsed = extractJsonFromText(rawText);
   if (parsed && typeof parsed === 'object') return parsed;
 
-  // 若使用者貼的是一般白話 Markdown，優雅包裝以免遺失內容
   const clean = String(rawText || '').trim();
   const firstLine = clean.split(/\r?\n/).find((l) => l.trim()) || clean;
   if (action === 'analyzeQimen') {
@@ -59,7 +48,7 @@ export function parsePastedAiOutput(action, rawText) {
     return { pattern_summary: firstLine.replace(/^#+\s*/, '').slice(0, 160), future_advice_md: clean };
   }
   if (action === 'suggestEdges') {
-    throw new Error('關聯分析需貼上 JSON 格式（建議讓 AI 直接輸出題詞要求的 JSON）。');
+    throw new Error('關聯分析需貼上 JSON 格式（建議讓 AI 直接輸出提詞要求的 JSON）。');
   }
   if (action === 'parseInput') {
     throw new Error('盤象解析需貼上 JSON 格式，或直接點擊九宮格手動微調。');
@@ -68,33 +57,35 @@ export function parsePastedAiOutput(action, rawText) {
 }
 
 let cachedGeminiAutoModel = '';
+let cachedGeminiModelList = [];
 
-async function discoverGeminiFlashModel(apiKey) {
-  if (cachedGeminiAutoModel) return cachedGeminiAutoModel;
+async function discoverGeminiFlashModels(apiKey) {
+  if (cachedGeminiModelList.length) {
+    return cachedGeminiAutoModel
+      ? [cachedGeminiAutoModel, ...cachedGeminiModelList.filter((m) => m !== cachedGeminiAutoModel)]
+      : cachedGeminiModelList;
+  }
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
   if (!res.ok) throw new Error(`無法查詢可用 Gemini 模型 (${res.status})`);
   const json = await res.json();
   const eligible = (json.models || [])
     .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
     .map((m) => String(m.name || '').replace(/^models\//, ''))
-    .filter((n) => n.startsWith('gemini-') && !/(embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation)/i.test(n));
+    .filter((n) => n.startsWith('gemini-') && !/(embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation|thinking)/i.test(n));
   if (!eligible.length) throw new Error('此 Gemini API Key 目前無可用的文字生成模型。');
-  if (eligible.includes('gemini-flash-latest')) {
-    cachedGeminiAutoModel = 'gemini-flash-latest';
-    return cachedGeminiAutoModel;
-  }
   const score = (name) => {
     const m = name.match(/gemini-(\d+)(?:\.(\d+))?/i);
     let s = (m ? Number(m[1]) : 0) * 1000 + (m && m[2] ? Number(m[2]) : 0) * 100;
-    if (/flash/i.test(name)) s += 500;
-    if (/lite/i.test(name)) s -= 80;
-    if (/preview|exp/i.test(name)) s -= 20;
-    if (/pro/i.test(name)) s -= 200;
+    if (/flash-lite/i.test(name)) s += 620;
+    else if (/flash/i.test(name)) s += 500;
+    if (/preview|exp/i.test(name)) s -= 60;
+    if (/pro/i.test(name)) s -= 300;
+    if (name === 'gemini-flash-latest') s -= 120;
     return s;
   };
   eligible.sort((a, b) => score(b) - score(a));
-  cachedGeminiAutoModel = eligible[0];
-  return cachedGeminiAutoModel;
+  cachedGeminiModelList = eligible.slice(0, 4);
+  return cachedGeminiModelList;
 }
 
 function extractGeminiOutputText(gemJson) {
@@ -105,23 +96,26 @@ function extractGeminiOutputText(gemJson) {
   return anyText.map((p) => p.text).join('\n').trim();
 }
 
-async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
+async function callGeminiDirect({ apiKey, model, systemPrompt, userParts, responseFormat = 'json', isSubStage = false }) {
   const reqModel = (model || 'auto').trim();
-  let targetModel = (!reqModel || reqModel === 'auto' || reqModel === 'gemini-2.5-flash')
-    ? await discoverGeminiFlashModel(apiKey)
-    : reqModel;
+  const candidates = (!reqModel || reqModel === 'auto' || reqModel === 'gemini-2.5-flash')
+    ? await discoverGeminiFlashModels(apiKey)
+    : [reqModel, ...(await discoverGeminiFlashModels(apiKey))];
+  const unique = Array.from(new Set(candidates)).slice(0, 2);
 
-  const doFetch = async (m, thinkingCfg = { thinkingLevel: 'low' }) => {
+  const modes = isSubStage
+    ? [{ thinkingLevel: 'MINIMAL' }, { thinkingBudget: 0 }, { thinkingBudget: 256 }, null]
+    : [{ thinkingLevel: 'low' }, { thinkingBudget: 512 }, null];
+
+  const doFetch = async (m, thinkingCfg) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 50000);
+    const timer = setTimeout(() => controller.abort(), 40000);
     const generationConfig = {
       temperature: 0.4,
-      maxOutputTokens: 3600,
-      responseMimeType: 'application/json'
+      maxOutputTokens: isSubStage ? 1400 : 3000
     };
-    if (thinkingCfg) {
-      generationConfig.thinkingConfig = thinkingCfg;
-    }
+    if (responseFormat === 'json') generationConfig.responseMimeType = 'application/json';
+    if (thinkingCfg) generationConfig.thinkingConfig = thinkingCfg;
     try {
       return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: 'POST',
@@ -133,54 +127,43 @@ async function callGeminiDirect({ apiKey, model, systemPrompt, userParts }) {
           generationConfig
         })
       });
-    } catch (e) {
-      if (e && e.name === 'AbortError') {
-        throw new Error('AI 思考逾時（超過 50 秒），請再試一次。');
-      }
-      throw e;
     } finally {
       clearTimeout(timer);
     }
   };
 
-  const tryModes = async (m) => {
-    for (const tc of [{ thinkingLevel: 'low' }, { thinkingBudget: 1024 }, null]) {
-      const r = await doFetch(m, tc);
-      if (r.status !== 400) return r;
-      const errTxt = await r.clone().text();
-      if (!/thinking|config|budget|level/i.test(errTxt)) return r;
-    }
-    return doFetch(m, null);
-  };
-
-  let res = await tryModes(targetModel);
-  if (res.status === 404 || res.status === 503) {
-    cachedGeminiAutoModel = '';
-    targetModel = await discoverGeminiFlashModel(apiKey);
-    res = await tryModes(targetModel);
-  }
-
-  const text = await res.text();
-  if (res.status === 429) {
-    throw new Error('Gemini API 免費額度達到頻率上限，請稍候 30 秒後再試。');
-  }
-  if (!res.ok) {
-    let detail = text.slice(0, 260);
+  let lastErr = '';
+  for (const m of unique) {
     try {
-      const j = JSON.parse(text);
-      if (j.error && j.error.message) detail = j.error.message;
-    } catch {}
-    throw new Error(`Gemini API 錯誤 (${res.status})：${detail}`);
+      let res = null;
+      for (const tc of modes) {
+        res = await doFetch(m, tc);
+        if (res.status !== 400) break;
+        const errTxt = await res.clone().text();
+        if (!/thinking|config|budget|level|minimal/i.test(errTxt)) break;
+      }
+      if (res && res.ok) {
+        cachedGeminiAutoModel = m;
+        const json = await res.json();
+        const rawText = extractGeminiOutputText(json);
+        if (responseFormat === 'text') return { text: rawText };
+        return extractJsonFromText(rawText) || { raw: rawText };
+      }
+      if (res) {
+        lastErr = `${m} (${res.status})`;
+        if ([404, 429, 500, 503, 504].includes(res.status)) continue;
+        const text = await res.text();
+        throw new Error(`Gemini API 錯誤 (${res.status})：${text.slice(0, 220)}`);
+      }
+    } catch (e) {
+      lastErr = e && e.name === 'AbortError' ? `${m} 逾時` : (e.message || String(e));
+      continue;
+    }
   }
-
-  const json = JSON.parse(text);
-  const rawText = extractGeminiOutputText(json);
-  const parsed = extractJsonFromText(rawText);
-  if (parsed) return parsed;
-  return { raw: rawText };
+  throw new Error(`Gemini 模型目前繁忙或逾時（${lastErr}），請稍後再試。`);
 }
 
-async function callOpenAiCompatible({ baseUrl, apiKey, model, systemPrompt, userText, imageBase64, mimeType }) {
+async function callOpenAiCompatible({ baseUrl, apiKey, model, systemPrompt, userText, imageBase64, mimeType, responseFormat = 'json' }) {
   const cleanBase = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
   const url = cleanBase.endsWith('/chat/completions') ? cleanBase : `${cleanBase}/chat/completions`;
   const userContent = imageBase64
@@ -190,34 +173,41 @@ async function callOpenAiCompatible({ baseUrl, apiKey, model, systemPrompt, user
       ]
     : userText;
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model: (model || 'gpt-4o-mini').trim(),
-      temperature: 0.4,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userContent }
-      ]
-    })
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: (model || 'gpt-4o-mini').trim(),
+        temperature: 0.4,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userContent }
+        ]
+      })
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
   const text = await res.text();
   if (res.status === 429) throw new Error('AI API 達到頻率上限，請稍候再試。');
-  if (!res.ok) throw new Error(`OpenAI 相容端點錯誤 (${res.status})：${text.slice(0, 260)}`);
+  if (!res.ok) throw new Error(`OpenAI 相容端點錯誤 (${res.status})：${text.slice(0, 240)}`);
 
   const json = JSON.parse(text);
   const rawText = json?.choices?.[0]?.message?.content || '';
-  const parsed = extractJsonFromText(rawText);
-  if (!parsed) throw new Error('模型回傳格式非 JSON，建議改用 Gemini 或模式 A 複製提詞。');
-  return parsed;
+  if (responseFormat === 'text') return { text: rawText };
+  return extractJsonFromText(rawText) || { raw: rawText };
 }
 
-async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) {
+async function callOfficialVipProxy({ action, model, systemPrompt, userParts, responseFormat = 'json', subStep = '' }) {
   const cfg = ApiClient.getConfig();
   const sbUrl = cfg.supabaseUrl || DEFAULT_SUPABASE_URL;
   const sbKey = cfg.supabaseKey || DEFAULT_SUPABASE_KEY;
@@ -229,7 +219,7 @@ async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) 
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 95000);
+  const timer = setTimeout(() => controller.abort(), 90000);
   let res;
   try {
     res = await fetch(`${sbUrl.replace(/\/+$/, '')}/functions/v1/qimen-ai-proxy`, {
@@ -244,12 +234,14 @@ async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) 
         action,
         model: model || 'auto',
         systemPrompt,
-        userParts
+        userParts,
+        responseFormat,
+        subStep
       })
     });
   } catch (e) {
     if (e && e.name === 'AbortError') {
-      const err = new Error('AI 深度思考逾時（超過 85 秒），請稍後再試（若已扣點系統會自動退回）。');
+      const err = new Error('AI 本段回應逾時，未重複扣點，請點擊續跑。');
       err.code = 'TIMEOUT';
       throw err;
     }
@@ -267,8 +259,56 @@ async function callOfficialVipProxy({ action, model, systemPrompt, userParts }) 
 
   return {
     data: data.data,
+    model_used: data.model_used,
     remaining_credits: data.remaining_credits
   };
+}
+
+async function runSingleCall({ action, systemPrompt, userParts, userText, responseFormat = 'json', subStep = '', payload = {} }) {
+  const cfg = ApiClient.getConfig();
+  const aiMode = cfg.aiMode || 'COPY';
+  const isSubStage = Boolean(subStep);
+
+  if (aiMode === 'BYOK') {
+    if (cfg.byokProvider === 'openai') {
+      if (!cfg.openaiKey) throw new Error('請先於設定頁填入你的 API Key（模式 B）。');
+      const data = await callOpenAiCompatible({
+        baseUrl: cfg.openaiBaseUrl || 'https://api.openai.com/v1',
+        apiKey: cfg.openaiKey.trim(),
+        model: cfg.openaiModel || 'gpt-4o-mini',
+        systemPrompt,
+        userText,
+        imageBase64: payload.image_base64,
+        mimeType: payload.mime_type,
+        responseFormat
+      });
+      return { mode: 'BYOK', data };
+    }
+    if (!cfg.geminiKey) throw new Error('請先於設定頁填入你的 Gemini API Key（模式 B，免費申請）。');
+    const data = await callGeminiDirect({
+      apiKey: cfg.geminiKey.trim(),
+      model: cfg.geminiModel || 'auto',
+      systemPrompt,
+      userParts,
+      responseFormat,
+      isSubStage
+    });
+    return { mode: 'BYOK', data };
+  }
+
+  if (aiMode === 'VIP') {
+    const res = await callOfficialVipProxy({
+      action,
+      model: 'auto',
+      systemPrompt,
+      userParts,
+      responseFormat,
+      subStep
+    });
+    return { mode: 'VIP', data: res.data, model_used: res.model_used, remaining_credits: res.remaining_credits };
+  }
+
+  return { mode: 'COPY', needsCopyModal: true };
 }
 
 export const AiEngine = {
@@ -296,18 +336,12 @@ export const AiEngine = {
     return { code: 'COPY', short: '模式 A', full: '模式 A｜免費複製提詞' };
   },
 
-  /**
-   * 執行 AI 任務。若為模式 A，回傳 { needsCopyModal: true, promptText }
-   */
   async execute(action, payload) {
     const cfg = ApiClient.getConfig();
-
-    // 若使用者選擇用個人 GAS 代理呼叫 AI
     if (cfg.storageMode === 'gas' && cfg.useGasAi && cfg.gasUrl && cfg.token) {
       const gasRes = await ApiClient.gasRequest(action, payload);
       return { mode: 'GAS', data: gasRes };
     }
-
     const aiMode = cfg.aiMode || 'COPY';
     if (aiMode === 'COPY') {
       return {
@@ -316,7 +350,6 @@ export const AiEngine = {
         promptText: buildCopyablePrompt(action, payload)
       };
     }
-
     const systemPrompt = getSystemPrompt(action);
     const userText = buildUserPromptText(action, payload);
     const userParts = [{ text: userText }];
@@ -328,48 +361,120 @@ export const AiEngine = {
         }
       });
     }
+    return runSingleCall({ action, systemPrompt, userParts, userText, responseFormat: 'json', payload });
+  },
 
-    if (aiMode === 'BYOK') {
-      const provider = cfg.byokProvider || 'gemini';
-      if (provider === 'openai') {
-        if (!cfg.openaiKey) throw new Error('請先於設定頁填入你的 API Key（模式 B）。');
-        const data = await callOpenAiCompatible({
-          baseUrl: cfg.openaiBaseUrl || 'https://api.openai.com/v1',
-          apiKey: cfg.openaiKey.trim(),
-          model: cfg.openaiModel || 'gpt-4o-mini',
-          systemPrompt,
-          userText,
-          imageBase64: payload.image_base64,
-          mimeType: payload.mime_type
+  /**
+   * 3 段式高速解盤與即時組裝（支援斷點續跑，3 段合起來只扣 1 點）
+   */
+  async executeStagedAnalyze(payload, { startFromStage = 1, existingData = {}, onStageStart, onStageComplete } = {}) {
+    const cfg = ApiClient.getConfig();
+    if (cfg.storageMode === 'gas' && cfg.useGasAi && cfg.gasUrl && cfg.token) {
+      const gasRes = await ApiClient.gasRequest('analyzeQimen', payload);
+      return { mode: 'GAS', data: gasRes };
+    }
+    const aiMode = cfg.aiMode || 'COPY';
+    if (aiMode === 'COPY') {
+      return {
+        mode: 'COPY',
+        needsCopyModal: true,
+        promptText: buildCopyablePrompt('analyzeQimen', payload)
+      };
+    }
+
+    const baseUserText = buildUserPromptText('analyzeQimen', payload);
+    const assembled = {
+      verdict_level: existingData.verdict_level || '',
+      ai_summary: existingData.ai_summary || '',
+      predicted_timing: existingData.predicted_timing || '',
+      predicted_timing_date: existingData.predicted_timing_date || '',
+      key_symbols: existingData.key_symbols || payload.key_symbols || '',
+      part2: existingData.part2 || '',
+      part3: existingData.part3 || '',
+      ai_full_analysis: existingData.ai_full_analysis || ''
+    };
+    let lastCredits = undefined;
+    let lastModel = '';
+    let completedStage = startFromStage - 1;
+
+    const rebuildMarkdown = () => {
+      const chunks = [];
+      if (assembled.part2) chunks.push(assembled.part2.trim());
+      if (assembled.part3) chunks.push(assembled.part3.trim());
+      assembled.ai_full_analysis = chunks.join('\n\n');
+    };
+
+    try {
+      // Stage 1: 極小 JSON 戰局速斷
+      if (startFromStage <= 1) {
+        if (onStageStart) onStageStart(1);
+        const res1 = await runSingleCall({
+          action: 'analyzeQimen',
+          subStep: 'stage1',
+          responseFormat: 'json',
+          systemPrompt: QimenPrompts.ANALYZE_STAGE1_SYSTEM,
+          userText: baseUserText,
+          userParts: [{ text: baseUserText }]
         });
-        return { mode: 'BYOK', data };
+        const d1 = res1.data || {};
+        assembled.verdict_level = d1.verdict_level || '順利進取';
+        assembled.ai_summary = d1.ai_summary || (d1.raw ? String(d1.raw).slice(0, 140) : '已完成速斷，正在補充詳解...');
+        assembled.predicted_timing = d1.predicted_timing || '';
+        assembled.predicted_timing_date = d1.predicted_timing_date || '';
+        assembled.key_symbols = d1.key_symbols || assembled.key_symbols;
+        if (res1.remaining_credits !== undefined) lastCredits = res1.remaining_credits;
+        if (res1.model_used) lastModel = res1.model_used;
+        completedStage = 1;
+        rebuildMarkdown();
+        if (onStageComplete) await onStageComplete(1, { ...assembled }, lastCredits, lastModel);
       }
 
-      if (!cfg.geminiKey) throw new Error('請先於設定頁填入你的 Gemini API Key（模式 B，免費申請）。');
-      const data = await callGeminiDirect({
-        apiKey: cfg.geminiKey.trim(),
-        model: cfg.geminiModel || 'gemini-2.5-flash',
-        systemPrompt,
-        userParts
-      });
-      return { mode: 'BYOK', data };
-    }
+      // Stage 2: 純 Markdown 文字 - 用神與宮位剖析
+      if (startFromStage <= 2) {
+        if (onStageStart) onStageStart(2);
+        const ctx2 = `${baseUserText}\n\n【已產出之第 1 段結論（請保持論點一致，直接銜接細節）】\n吉凶：${assembled.verdict_level}\n結論：${assembled.ai_summary}`;
+        const res2 = await runSingleCall({
+          action: 'analyzeQimen',
+          subStep: 'stage2',
+          responseFormat: 'text',
+          systemPrompt: QimenPrompts.ANALYZE_STAGE2_SYSTEM,
+          userText: ctx2,
+          userParts: [{ text: ctx2 }]
+        });
+        assembled.part2 = String(res2.data?.text || '').trim();
+        if (res2.remaining_credits !== undefined) lastCredits = res2.remaining_credits;
+        if (res2.model_used) lastModel = res2.model_used;
+        completedStage = 2;
+        rebuildMarkdown();
+        if (onStageComplete) await onStageComplete(2, { ...assembled }, lastCredits, lastModel);
+      }
 
-    if (aiMode === 'VIP') {
-      const res = await callOfficialVipProxy({
-        action,
-        model: 'auto',
-        systemPrompt,
-        userParts
-      });
-      return { mode: 'VIP', data: res.data, remaining_credits: res.remaining_credits };
-    }
+      // Stage 3: 純 Markdown 文字 - 應期與行動建議
+      if (startFromStage <= 3) {
+        if (onStageStart) onStageStart(3);
+        const ctx3 = `${baseUserText}\n\n【已產出之前段重點（請直接銜接收尾，不要重複）】\n吉凶：${assembled.verdict_level}\n結論：${assembled.ai_summary}\n推估應期：${assembled.predicted_timing}`;
+        const res3 = await runSingleCall({
+          action: 'analyzeQimen',
+          subStep: 'stage3',
+          responseFormat: 'text',
+          systemPrompt: QimenPrompts.ANALYZE_STAGE3_SYSTEM,
+          userText: ctx3,
+          userParts: [{ text: ctx3 }]
+        });
+        assembled.part3 = String(res3.data?.text || '').trim();
+        if (res3.remaining_credits !== undefined) lastCredits = res3.remaining_credits;
+        if (res3.model_used) lastModel = res3.model_used;
+        completedStage = 3;
+        rebuildMarkdown();
+        if (onStageComplete) await onStageComplete(3, { ...assembled }, lastCredits, lastModel);
+      }
 
-    return {
-      mode: 'COPY',
-      needsCopyModal: true,
-      promptText: buildCopyablePrompt(action, payload)
-    };
+      return { mode: aiMode, data: assembled, remaining_credits: lastCredits, model_used: lastModel };
+    } catch (err) {
+      err.completedStage = completedStage;
+      err.partialResult = { ...assembled };
+      throw err;
+    }
   },
 
   async testByokKey() {
@@ -387,9 +492,10 @@ export const AiEngine = {
     if (!cfg.geminiKey) throw new Error('請先填入 Gemini API Key');
     return callGeminiDirect({
       apiKey: cfg.geminiKey.trim(),
-      model: cfg.geminiModel || 'gemini-2.5-flash',
+      model: cfg.geminiModel || 'auto',
       systemPrompt: '請回傳純 JSON：{"ok":true,"reply":"連線成功"}',
-      userParts: [{ text: '測試連線' }]
+      userParts: [{ text: '測試連線' }],
+      isSubStage: true
     });
   }
 };

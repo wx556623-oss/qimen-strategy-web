@@ -40,6 +40,8 @@ const state = {
   lastCreatedRecord: null,
   lastPendingRecordId: null,
   lastPendingAiPayload: null,
+  lastPendingCompletedStage: 0,
+  lastPendingPartialData: null,
   activeRecordId: null,
   editingPalace: null,
   extractedMantraCandidate: '',
@@ -752,11 +754,34 @@ async function saveCastRecord({ aiRes = null, isQuickDraft = false }) {
   await loadAllData();
 }
 
-function showCastError(message) {
+function updateStagePills(currentStage = 0, completedUpTo = 0) {
+  [1, 2, 3].forEach((n) => {
+    const el = $(`#stage-pill-${n}`);
+    if (!el) return;
+    if (n <= completedUpTo) {
+      el.className = 'px-2 py-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 text-center truncate font-semibold';
+      el.textContent = n === 1 ? '✓ ① 戰局速斷' : n === 2 ? '✓ ② 宮位剖析' : '✓ ③ 應期與行動';
+    } else if (n === currentStage) {
+      el.className = 'px-2 py-1 rounded-lg border border-amber-400 bg-amber-500/20 text-amber-200 text-center truncate font-bold';
+      el.textContent = n === 1 ? '⏳ ① 戰局速斷' : n === 2 ? '⏳ ② 宮位剖析' : '⏳ ③ 應期與行動';
+    } else {
+      el.className = 'px-2 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-400 text-center truncate';
+      el.textContent = n === 1 ? '① 戰局速斷' : n === 2 ? '② 宮位剖析' : '③ 應期與行動';
+    }
+  });
+}
+
+function showCastError(message, { completedStage = 0 } = {}) {
   const box = $('#cast-error-box');
   if (!box) return;
   box.classList.remove('hidden');
   $('#cast-error-msg').textContent = message || 'AI 暫時無法回應，請點擊重試或改用免費提詞。';
+  const retryBtn = $('#btn-retry-pending-ai');
+  if (retryBtn) {
+    retryBtn.textContent = completedStage > 0
+      ? `續跑第 ${completedStage + 1} 段（不重複扣點）`
+      : '立即重試 AI 解盤';
+  }
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -765,17 +790,20 @@ function hideCastError() {
   if (box) box.classList.add('hidden');
 }
 
-function renderCastResultBox(normalizedAi, recPayload) {
+function renderCastResultBox(normalizedAi, recPayload, pendingNote = '') {
   $('#cast-result-box').classList.remove('hidden');
   $('#res-verdict').textContent = normalizedAi.verdict_level || '';
   $('#res-summary').textContent = normalizedAi.ai_summary || '';
   $('#res-timing').textContent = normalizedAi.predicted_timing ? `推估應期：${normalizedAi.predicted_timing}` : '';
-  $('#res-full').innerHTML = renderMd(normalizedAi.ai_full_analysis || '');
+  const bodyHtml = normalizedAi.ai_full_analysis ? renderMd(normalizedAi.ai_full_analysis) : '';
+  const pendingHtml = pendingNote
+    ? `<div class="mt-3 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-center gap-2"><span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-amber-500/30 border-t-amber-300 animate-spin shrink-0"></span><span>${esc(pendingNote)}</span></div>`
+    : '';
+  $('#res-full').innerHTML = bodyHtml + pendingHtml;
   $('#btn-res-ics').classList.toggle('hidden', !recPayload.next_remind_date && !recPayload.predicted_timing_date);
-  $('#cast-result-box').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, forceCopy = false, retryRecordId = null } = {}) {
+async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, forceCopy = false, retryRecordId = null, startFromStage = 1, existingData = {} } = {}) {
   if (!state.currentChart || (state.inputMode === 'AUTO' && !state.chartManuallyEdited)) runAutoCast();
   const title = isQuickDraft
     ? `快速鎖盤草稿 (${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })})`
@@ -792,17 +820,19 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
     return;
   }
 
-  const aiPayload = {
-    category,
-    question_title: title,
-    question_detail: detail,
-    ganzhi_info: state.currentChart.ganzhi_info || '',
-    zhifu_zhishi: state.currentChart.zhifu_zhishi || '',
-    chart_json: JSON.stringify({ palaces: state.currentChart.palaces || {} }),
-    key_symbols: state.currentChart.key_symbols || '',
-    similar_records: findSimilarRecords(category, state.currentChart.key_symbols),
-    personal_mantras: getActiveMantrasForAi()
-  };
+  const aiPayload = retryRecordId && state.lastPendingAiPayload
+    ? state.lastPendingAiPayload
+    : {
+        category,
+        question_title: title,
+        question_detail: detail,
+        ganzhi_info: state.currentChart.ganzhi_info || '',
+        zhifu_zhishi: state.currentChart.zhifu_zhishi || '',
+        chart_json: JSON.stringify({ palaces: state.currentChart.palaces || {} }),
+        key_symbols: state.currentChart.key_symbols || '',
+        similar_records: findSimilarRecords(category, state.currentChart.key_symbols),
+        personal_mantras: getActiveMantrasForAi()
+      };
 
   if (forceCopy) {
     openCopyWorkbench('analyzeQimen', aiPayload, (parsed) => saveCastRecord({ aiRes: parsed, isQuickDraft }));
@@ -813,17 +843,17 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
   btn.disabled = true;
   const orig = btn.textContent;
   const startedAt = Date.now();
-  $('#cast-result-box').classList.add('hidden');
+  if (startFromStage === 1) $('#cast-result-box').classList.add('hidden');
   hideCastError();
+  updateStagePills(startFromStage, startFromStage - 1);
   showCastProgress({
-    stage: '步驟 1/2：正在鎖定盤面存入歷史紀錄...',
-    desc: '先幫你把這一局安全存進「追蹤與覆盤」，即使 AI 逾時也不會遺失',
+    stage: `準備啟動第 ${startFromStage}/3 段...`,
+    desc: '先將盤面安全存入歷史紀錄，每完成一段立刻顯示並同步（3 段合計只扣 1 點）',
     elapsedSec: 0,
-    percent: 10
+    percent: startFromStage === 1 ? 10 : startFromStage === 2 ? 42 : 74
   });
   $('#cast-progress-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
-  // Save-First：先將起局盤面寫入歷史紀錄，避免 AI 失敗或逾時導致紀錄憑空消失
   const baseRecPayload = {
     divination_time: $('#cast-datetime').value || new Date().toISOString().slice(0, 16),
     input_mode: isQuickDraft ? 'QUICK_DRAFT' : state.inputMode,
@@ -836,11 +866,11 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
     zhifu_zhishi: state.currentChart.zhifu_zhishi || '',
     chart_json: JSON.stringify({ palaces: state.currentChart.palaces || {} }),
     key_symbols: state.currentChart.key_symbols || '',
-    verdict_level: 'AI 解盤中...',
-    ai_summary: '',
-    ai_full_analysis: '',
-    predicted_timing: '',
-    predicted_timing_date: '',
+    verdict_level: existingData.verdict_level || 'AI 解盤中...',
+    ai_summary: existingData.ai_summary || '',
+    ai_full_analysis: existingData.ai_full_analysis || '',
+    predicted_timing: existingData.predicted_timing || '',
+    predicted_timing_date: existingData.predicted_timing_date || '',
     remind_frequency: $('#q-remind-freq').value,
     next_remind_date: $('#q-remind-freq').value === 'NONE' ? '' : $('#q-remind-date').value
   };
@@ -857,7 +887,7 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
         renderHistory();
         renderAlertBanner();
       }
-    } else {
+    } else if (startFromStage === 1) {
       await ApiClient.request('updateRecord', { record_id: targetRecordId, verdict_level: 'AI 解盤中...' });
     }
     state.lastPendingRecordId = targetRecordId;
@@ -870,35 +900,65 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
     return;
   }
 
-  let currentPhase = 1;
-  btn.textContent = 'AI 深度推演中（0s）...';
+  let activeStage = startFromStage;
+  const stageLabels = {
+    1: '第 1/3 段：戰局速斷與白話結論',
+    2: '第 2/3 段：用神定位與宮位剖析',
+    3: '第 3/3 段：應期細節與行動建議'
+  };
+  btn.textContent = `執行第 ${activeStage}/3 段（0s）...`;
   const tickTimer = setInterval(() => {
     const sec = Math.floor((Date.now() - startedAt) / 1000);
-    if (currentPhase === 1) {
-      btn.textContent = `AI 深度推演中（${sec}s）...`;
-      const pct = Math.min(84, 18 + sec * 1.6);
-      const hint = sec >= 22
-        ? '主模型較繁忙，系統會自動切換備援模型繼續推演（本局已安全存進歷史紀錄）...'
-        : '本局盤面已安全存入歷史紀錄；正在交叉判讀用神、九星八門、十干克應與應期...';
-      showCastProgress({
-        stage: '步驟 1/2：已存入歷史紀錄，AI 深度推演中...',
-        desc: hint,
-        elapsedSec: sec,
-        percent: pct
-      });
-    } else {
-      btn.textContent = `更新解盤結果中（${sec}s）...`;
-      showCastProgress({
-        stage: '步驟 2/2：正在把完整解析寫回歷史紀錄...',
-        desc: '即將顯示完整解盤結果',
-        elapsedSec: sec,
-        percent: 95
-      });
-    }
+    btn.textContent = `第 ${activeStage}/3 段推演中（${sec}s）...`;
+    const basePct = activeStage === 1 ? 15 : activeStage === 2 ? 48 : 78;
+    showCastProgress({
+      stage: stageLabels[activeStage] || 'AI 組裝中...',
+      desc: '完成後立刻拼接至下方結果卡並存入歷史紀錄（3 段合計只扣 1 點）',
+      elapsedSec: sec,
+      percent: Math.min(basePct + 20, basePct + sec * 1.4)
+    });
   }, 1000);
 
   try {
-    const res = await AiEngine.execute('analyzeQimen', aiPayload);
+    const res = await AiEngine.executeStagedAnalyze(aiPayload, {
+      startFromStage,
+      existingData,
+      onStageStart: (s) => {
+        activeStage = s;
+        updateStagePills(s, s - 1);
+      },
+      onStageComplete: async (s, partial) => {
+        updateStagePills(s < 3 ? s + 1 : 0, s);
+        state.lastPendingCompletedStage = s;
+        state.lastPendingPartialData = partial;
+
+        // 即時渲染至結果卡片
+        const pendingNote = s === 1
+          ? '第 1 段已完成！正在組裝第 2 段：用神與宮位剖析...'
+          : s === 2
+            ? '第 2 段已完成！正在組裝第 3 段：應期與行動建議...'
+            : '';
+        renderCastResultBox(partial, baseRecPayload, pendingNote);
+
+        // 即時寫入資料庫，確保每段都不遺失
+        await ApiClient.request('updateRecord', {
+          record_id: targetRecordId,
+          verdict_level: partial.verdict_level || '順利進取',
+          ai_summary: partial.ai_summary || '',
+          ai_full_analysis: partial.ai_full_analysis || '',
+          predicted_timing: partial.predicted_timing || '',
+          predicted_timing_date: partial.predicted_timing_date || '',
+          key_symbols: partial.key_symbols || baseRecPayload.key_symbols
+        });
+        state.lastCreatedRecord = { ...baseRecPayload, ...partial, record_id: targetRecordId };
+        state.records = [
+          state.lastCreatedRecord,
+          ...state.records.filter((r) => r.record_id !== targetRecordId)
+        ];
+        renderHistory();
+      }
+    });
+
     if (res.needsCopyModal) {
       hideCastProgress();
       await ApiClient.request('updateRecord', { record_id: targetRecordId, verdict_level: '尚未解盤' }).catch(() => {});
@@ -915,39 +975,52 @@ async function handleAnalyzeAndSave({ withAi = true, isQuickDraft = false, force
         });
         renderCastResultBox(normalized, baseRecPayload);
         state.lastPendingRecordId = null;
+        state.lastPendingCompletedStage = 0;
+        state.lastPendingPartialData = null;
         await loadAllData();
-        toast('已套用 AI 解盤並更新至歷史紀錄！', 'success');
+        toast('已套用免費提詞回覆並更新至歷史紀錄！', 'success');
       });
       return;
     }
 
-    currentPhase = 2;
-    const normalized = normalizeAiAnalyzeResult(res.data);
-    await ApiClient.request('updateRecord', {
-      record_id: targetRecordId,
-      verdict_level: normalized.verdict_level,
-      ai_summary: normalized.ai_summary,
-      ai_full_analysis: normalized.ai_full_analysis,
-      predicted_timing: normalized.predicted_timing,
-      predicted_timing_date: normalized.predicted_timing_date,
-      key_symbols: normalized.key_symbols || baseRecPayload.key_symbols
-    });
+    // GAS 單次代理相容分支
+    if (res.mode === 'GAS') {
+      const normalized = normalizeAiAnalyzeResult(res.data);
+      await ApiClient.request('updateRecord', {
+        record_id: targetRecordId,
+        verdict_level: normalized.verdict_level,
+        ai_summary: normalized.ai_summary,
+        ai_full_analysis: normalized.ai_full_analysis,
+        predicted_timing: normalized.predicted_timing,
+        predicted_timing_date: normalized.predicted_timing_date,
+        key_symbols: normalized.key_symbols || baseRecPayload.key_symbols
+      });
+      renderCastResultBox(normalized, baseRecPayload);
+    }
 
-    state.lastCreatedRecord = { ...baseRecPayload, ...normalized, record_id: targetRecordId };
     state.lastPendingRecordId = null;
+    state.lastPendingCompletedStage = 0;
+    state.lastPendingPartialData = null;
     hideCastError();
-    renderCastResultBox(normalized, baseRecPayload);
-    toast('已完成 AI 實戰解盤，並自動更新至歷史紀錄！', 'success', 4000);
+    toast('3 段式 AI 實戰解盤已全數組裝完成並存檔！', 'success', 4200);
     await loadAllData();
     if (res.remaining_credits !== undefined) {
       await ApiClient.refreshProfile();
       updateStatusUI();
     }
   } catch (err) {
-    // 保留已建立之歷史紀錄，僅將狀態標記回「尚未解盤」並顯示重試卡片
-    await ApiClient.request('updateRecord', { record_id: targetRecordId, verdict_level: '尚未解盤' }).catch(() => {});
+    const doneStage = err.completedStage || 0;
+    if (err.partialResult) {
+      state.lastPendingCompletedStage = doneStage;
+      state.lastPendingPartialData = err.partialResult;
+    }
+    if (doneStage === 0) {
+      await ApiClient.request('updateRecord', { record_id: targetRecordId, verdict_level: '尚未解盤' }).catch(() => {});
+    } else if (err.partialResult) {
+      renderCastResultBox(err.partialResult, baseRecPayload, `已完成前 ${doneStage} 段，可點擊下方「續跑」補齊剩餘內容`);
+    }
     await loadAllData();
-    showCastError(err.message);
+    showCastError(err.message, { completedStage: doneStage });
     toast(err.message, 'error', 6000);
     if (err.code === 'NEED_LOGIN') openAuthModal();
   } finally {
@@ -1834,7 +1907,14 @@ function bindEvents() {
   };
   $('#btn-retry-pending-ai').onclick = () => {
     if (state.lastPendingRecordId) {
-      handleAnalyzeAndSave({ withAi: true, isQuickDraft: false, retryRecordId: state.lastPendingRecordId });
+      const done = state.lastPendingCompletedStage || 0;
+      handleAnalyzeAndSave({
+        withAi: true,
+        isQuickDraft: false,
+        retryRecordId: state.lastPendingRecordId,
+        startFromStage: done >= 1 && done < 3 ? done + 1 : 1,
+        existingData: done >= 1 ? (state.lastPendingPartialData || {}) : {}
+      });
     } else {
       handleAnalyzeAndSave({ withAi: true, isQuickDraft: false });
     }
@@ -1887,9 +1967,10 @@ function bindEvents() {
     const started = Date.now();
     btn.disabled = true;
     const orig = btn.textContent;
+    let stageNow = 1;
     const timer = setInterval(() => {
       const s = Math.floor((Date.now() - started) / 1000);
-      st.textContent = `AI 深度推演中（${s}s）...`;
+      st.textContent = `第 ${stageNow}/3 段推演中（${s}s）...`;
     }, 1000);
 
     const applyUpdate = async (parsed) => {
@@ -1903,18 +1984,29 @@ function bindEvents() {
         predicted_timing_date: normalized.predicted_timing_date,
         key_symbols: normalized.key_symbols || r.key_symbols
       });
-      await loadAllData();
-      openRecordDetail(r.record_id);
-      toast('已完成補跑 AI 實戰解盤並更新！', 'success');
     };
 
     try {
-      const res = await AiEngine.execute('analyzeQimen', payload);
+      const res = await AiEngine.executeStagedAnalyze(payload, {
+        onStageStart: (s) => { stageNow = s; },
+        onStageComplete: async (s, partial) => {
+          await applyUpdate(partial);
+          st.textContent = s < 3 ? `已完成第 ${s}/3 段，正在組裝下一段...` : '3 段組裝完成！';
+        }
+      });
       if (res.needsCopyModal) {
-        openCopyWorkbench('analyzeQimen', payload, applyUpdate);
+        openCopyWorkbench('analyzeQimen', payload, async (parsed) => {
+          await applyUpdate(parsed);
+          await loadAllData();
+          openRecordDetail(r.record_id);
+          toast('已套用免費提詞回覆並更新！', 'success');
+        });
         return;
       }
-      await applyUpdate(res.data);
+      if (res.mode === 'GAS') await applyUpdate(res.data);
+      await loadAllData();
+      openRecordDetail(r.record_id);
+      toast('已完成 3 段式補跑 AI 實戰解盤並更新！', 'success');
       if (res.remaining_credits !== undefined) {
         await ApiClient.refreshProfile();
         updateStatusUI();
@@ -1922,6 +2014,7 @@ function bindEvents() {
     } catch (err) {
       toast('補跑解盤失敗：' + err.message, 'error', 5500);
       st.textContent = err.message;
+      await loadAllData();
       if (err.code === 'NEED_LOGIN') openAuthModal();
     } finally {
       clearInterval(timer);
