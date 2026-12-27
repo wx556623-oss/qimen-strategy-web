@@ -1,0 +1,31 @@
+{
+  "name": "奇門遁甲實戰策略庫",
+  "short_name": "奇門策略庫",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "lang": "zh-Hant",
+  "description": "跨裝置時家奇門起局、九宮校驗、AI 實戰解盤、全生命週期追蹤覆盤、宏觀關聯圖譜、統計矩陣與主動預警推演系統",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>奇門遁甲｜實戰策略庫・排盤、圖譜與推演系統</title>
+  <meta name="description" content="跨裝置時家奇門遁甲（轉盤拆補法）起局、九宮人工校驗、三軌 AI 實戰解盤、追蹤覆盤、宏觀關聯圖譜、實證統計矩陣與主動預警推演系統。" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="奇門策略庫" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lunar-javascript@1.6.12/lunar.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.29.2/dist/cytoscape.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="min-h-screen bg-[#0b1120] text-slate-200">
+  <!-- Toast Container -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- App Shell -->
+  <div class="min-h-screen lg:flex">
+    <!-- Desktop Fixed Left Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:fixed lg:inset-y-0 lg:left-0 bg-slate-950/90 border-r border-slate-800/80 z-30">
+      <div class="p-4 border-b border-slate-800/80 flex items-center gap-3">
+        <img src="./assets/icon.svg" alt="奇" class="w-10 h-10 rounded-xl border border-amber-500/40 shadow-lg shadow-amber-500/10" />
+        <div class="min-w-0">
+          <h1 class="text-sm font-bold text-slate-100 truncate">奇門遁甲實戰策略庫</h1>
+          <p class="text-[11px] text-amber-400/90 truncate">v2.2 公開雲端・三軌 AI 版</p>
+        </div>
+      </div>
+
+      <!-- Status & Quick Account Card -->
+      <div class="p-3 space-y-2 border-b border-slate-800/70">
+        <button id="side-btn-auth" class="w-full text-left p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800/90 border border-slate-800 transition">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400">資料同步狀態</span>
+            <span id="side-tier-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">本機</span>
+          </div>
+          <div id="side-mode-label" class="text-xs font-semibold text-amber-300 mt-1 truncate">免登入本地模式</div>
+          <div id="side-credits-label" class="text-[11px] text-slate-400 mt-0.5 truncate">點擊登入雲端同步／領 VIP</div>
+        </button>
+
+        <button id="side-btn-ai" class="w-full text-left px-2.5 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 transition flex items-center justify-between">
+          <div>
+            <div class="text-[10px] text-indigo-300">目前 AI 模式</div>
+            <div id="side-ai-label" class="text-xs font-semibold text-slate-100">模式 A｜免費複製提詞</div>
+          </div>
+          <span class="text-indigo-300 text-xs">切換</span>
+        </button>
+      </div>
+
+      <!-- Sidebar Nav Links -->
+      <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+        <button data-tab="cast" class="side-nav-btn nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 border border-transparent hover:bg-slate-900 transition">
+          <span class="text-base">☯</span><span>起局與解盤</span>
+        </button>
+        <button data-tab="history" class="side-nav-btn nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 border border-transparent hover:bg-slate-900 transition">
+          <span class="text-base">🗂</span><span class="flex-1 text-left">追蹤與覆盤</span>
+          <span id="side-due-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded-full bg-rose-500/25 text-rose-300 font-bold">0</span>
+        </button>
+        <button data-tab="graph" class="side-nav-btn nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 border border-transparent hover:bg-slate-900 transition">
+          <span class="text-base">🕸</span><span>宏觀關聯圖譜</span>
+        </button>
+        <button data-tab="stats" class="side-nav-btn nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 border border-transparent hover:bg-slate-900 transition">
+          <span class="text-base">📊</span><span>實證統計矩陣</span>
+        </button>
+        <button data-tab="trend" class="side-nav-btn nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 border border-transparent hover:bg-slate-900 transition">
+          <span class="text-base">🧭</span><span class="flex-1 text-left">推演・預警・口訣</span>
+          <span id="side-alert-dot" class="hidden w-2 h-2 rounded-full bg-amber-400"></span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer Actions -->
+      <div class="p-3 border-t border-slate-800/80 space-y-2">
+        <div class="grid grid-cols-2 gap-2">
+          <button id="side-btn-sync" class="text-xs py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800">立即同步</button>
+          <button id="side-btn-settings" class="text-xs py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40">設定與備份</button>
+        </div>
+        <button id="btn-install-pwa-side" class="hidden w-full text-xs py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">安裝為桌面／手機 App</button>
+        <p class="text-[10px] leading-relaxed text-slate-500 pt-1">
+          本工具僅供奇門排盤、紀錄與個人決策覆盤參考，AI 解析不構成投資、醫療或法律建議。
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 lg:pl-64 min-w-0 flex flex-col min-h-screen">
+      <!-- Mobile Compact Header -->
+      <header class="lg:hidden sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800/80 px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="./assets/icon.svg" alt="奇" class="w-8 h-8 rounded-lg border border-amber-500/40 shrink-0" />
+          <div class="min-w-0">
+            <h1 class="text-sm font-bold text-slate-100 leading-tight truncate">奇門遁甲策略庫</h1>
+            <p id="mode-badge" class="text-[10px] text-amber-400 truncate">本地模式・模式 A</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-open-auth" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700">會員</button>
+          <button id="btn-sync" class="text-[11px] px-2 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700" title="同步資料">⟳</button>
+          <button id="btn-open-settings" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/40">設定</button>
+        </div>
+      </header>
+
+      <!-- Desktop Slim Top Bar -->
+      <header class="hidden lg:flex sticky top-0 z-20 bg-[#0b1120]/85 backdrop-blur border-b border-slate-800/60 px-6 py-3 items-center justify-between">
+        <div>
+          <h2 id="page-heading" class="text-lg font-bold text-slate-100">起局與實戰解盤</h2>
+          <p id="page-subheading" class="text-xs text-slate-400">時家奇門・轉盤拆補法｜支援自動起局、文字解析、截圖辨識與九宮人工校驗</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="backup-reminder-pill" class="hidden text-[11px] px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 cursor-pointer"></span>
+          <span id="sync-status-pill" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-900 text-slate-400 border border-slate-800">就緒</span>
+        </div>
+      </header>
+
+      <!-- Alert Banner -->
+      <div id="alert-banner" class="hidden w-full max-w-7xl mx-auto px-3.5 lg:px-6 pt-3"></div>
+
+      <!-- Main Workspace -->
+      <main class="flex-1 w-full max-w-7xl mx-auto px-3.5 lg:px-6 py-4 main-pb">
+        <!-- TAB 1: CAST -->
+        <section id="tab-cast" class="tab-panel">
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <!-- Left: Cast Controls & 9-Palace Grid -->
+            <div class="xl:col-span-7 glass-card p-4 space-y-4">
+              <div class="flex flex-wrap gap-2 items-center justify-between">
+                <div class="flex gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
+                  <button data-input-mode="AUTO" class="mode-btn px-3 py-1.5 text-xs rounded-lg bg-amber-500 text-slate-950 font-semibold whitespace-nowrap">自動起局</button>
+                  <button data-input-mode="TEXT" class="mode-btn px-3 py-1.5 text-xs rounded-lg text-slate-300 whitespace-nowrap">文字貼上</button>
+                  <button data-input-mode="IMAGE" class="mode-btn px-3 py-1.5 text-xs rounded-lg text-slate-300 whitespace-nowrap">截圖辨識</button>
+                </div>
+                <button id="btn-quick-draft" class="text-xs px-3 py-1.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30 transition">一鍵快速鎖盤</button>
+              </div>
+
+              <!-- Mode AUTO -->
+              <div id="panel-mode-AUTO" class="flex flex-wrap gap-2 items-end">
+                <div class="flex-1 min-w-[210px]">
+                  <label class="block text-xs text-slate-400 mb-1">起局時間（時家奇門・轉盤拆補法）</label>
+                  <input id="cast-datetime" type="datetime-local" class="w-full field-input px-3 py-2 text-sm" />
+                </div>
+                <button id="btn-now-time" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">此刻</button>
+                <button id="btn-run-cast" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition">立即起局</button>
+              </div>
+
+              <!-- Mode TEXT -->
+              <div id="panel-mode-TEXT" class="hidden space-y-2">
+                <label class="block text-xs text-slate-400">貼上外部排盤軟體文字（使用目前 AI 模式抽取九宮結構）</label>
+                <textarea id="raw-chart-text" rows="4" placeholder="貼上排盤軟體輸出的四柱干支、陰陽遁局與九宮文字..." class="w-full field-input p-3 text-sm"></textarea>
+                <div class="flex flex-wrap gap-2">
+                  <button id="btn-parse-text" class="px-4 py-2 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold">解析文字成九宮盤</button>
+                  <button id="btn-parse-text-copy" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 text-xs">複製解析提詞（免費）</button>
+                </div>
+              </div>
+
+              <!-- Mode IMAGE -->
+              <div id="panel-mode-IMAGE" class="hidden space-y-3">
+                <label class="block text-xs text-slate-400">上傳排盤截圖（前端自動壓縮至 1024px，辨識後不佔開發者雲端空間）</label>
+                <input id="chart-image-input" type="file" accept="image/*" class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-amber-500/20 file:text-amber-300 file:font-semibold" />
+                <div id="image-preview-wrap" class="hidden flex items-start gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+                  <img id="image-preview" alt="盤象截圖預覽" class="w-24 h-24 object-cover rounded-lg border border-slate-700 shrink-0" />
+                  <div class="text-xs space-y-2 flex-1 min-w-0">
+                    <p id="image-status" class="text-slate-300"></p>
+                    <label id="save-drive-wrap" class="hidden flex items-center gap-1.5 text-slate-400">
+                      <input id="chk-save-drive" type="checkbox" class="accent-amber-500" />
+                      <span>同時備份原圖至我的個人 Google Drive（僅個人 GAS 模式）</span>
+                    </label>
+                    <button id="btn-run-image-parse" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-xs">開始辨識九宮</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Chart Header + 9-Palace Grid -->
+              <div class="pt-3 border-t border-slate-800/80 space-y-3">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                  <div class="min-w-0">
+                    <div id="chart-ganzhi-bar" class="text-sm font-semibold text-amber-300">尚未起局，請點擊「立即起局」</div>
+                    <div id="chart-zhifu-bar" class="text-xs text-slate-400 mt-0.5"></div>
+                  </div>
+                  <button id="btn-edit-meta" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">微調盤頭／干支</button>
+                </div>
+                <p class="text-[11px] text-slate-500">提示：點擊下方九宮格任一宮位，即可直接人工校驗微調天干、地干、九星、八門、八神與警訊標記。</p>
+                <div id="qimen-grid" class="qimen-grid"></div>
+              </div>
+            </div>
+
+            <!-- Right: Question Form -->
+            <div class="xl:col-span-5 glass-card p-4 space-y-3.5">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-100">問事背景與追蹤設定</h2>
+                <span id="cast-ai-chip" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold">模式 A</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input id="q-title" type="text" placeholder="問事標題（例：合夥開店選址評估）" class="sm:col-span-2 field-input px-3 py-2 text-sm" />
+                <select id="q-category" class="field-input px-3 py-2 text-sm"></select>
+              </div>
+
+              <textarea id="q-detail" rows="4" placeholder="詳細背景、目前遇到的狀況、已知條件、關鍵選項或內心顧慮..." class="w-full field-input p-3 text-sm"></textarea>
+
+              <textarea id="q-notes" rows="2" placeholder="當下看盤直覺與筆記（選填，日後覆盤對照用）..." class="w-full field-input p-2.5 text-xs"></textarea>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">追蹤提醒頻率</label>
+                  <select id="q-remind-freq" class="w-full field-input px-2.5 py-2 text-xs">
+                    <option value="WEEKLY">每 7 天提醒</option>
+                    <option value="BIWEEKLY">每 14 天提醒</option>
+                    <option value="MONTHLY">每 30 天提醒</option>
+                    <option value="ONCE">單次指定日期</option>
+                    <option value="NONE">不提醒</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">下次提醒日期</label>
+                  <input id="q-remind-date" type="date" class="w-full field-input px-2.5 py-2 text-xs" />
+                </div>
+              </div>
+
+              <div class="space-y-2 pt-1">
+                <button id="btn-analyze-save" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/15">
+                  AI 實戰解盤並存檔
+                </button>
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="btn-copy-cast-prompt" class="py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/35 text-xs font-semibold">複製專家提詞（免費）</button>
+                  <button id="btn-save-only" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs">僅存檔（不呼叫 AI）</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Analysis Result Box -->
+          <div id="cast-result-box" class="hidden mt-4 glass-card border-amber-500/40 p-4 lg:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-bold text-amber-400">AI 實戰解盤結果</h3>
+                <span id="res-verdict" class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold"></span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="res-timing" class="text-[11px] text-slate-400"></span>
+                <button id="btn-res-ics" class="hidden text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700">加入行事曆提醒 (.ics)</button>
+              </div>
+            </div>
+            <div id="res-summary" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-sm text-amber-100 leading-relaxed"></div>
+            <div id="res-full" class="prose-qimen"></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: HISTORY & REVIEW -->
+        <section id="tab-history" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap gap-2.5 items-center justify-between">
+            <div class="flex flex-wrap gap-1.5" id="history-filter-pills">
+              <button data-filter="ALL" class="filter-pill px-3 py-1.5 text-xs rounded-full bg-amber-500 text-slate-950 font-semibold">全部</button>
+              <button data-filter="DUE" class="filter-pill px-3 py-1.5 text-xs rounded-full bg-slate-800 text-rose-300">待提醒</button>
+              <button data-filter="進行中" class="filter-pill px-3 py-1.5 text-xs rounded-full bg-slate-800 text-slate-300">進行中</button>
+              <button data-filter="PIVOT" class="filter-pill px-3 py-1.5 text-xs rounded-full bg-slate-800 text-amber-300">轉折鋪墊</button>
+              <button data-filter="已結案" class="filter-pill px-3 py-1.5 text-xs rounded-full bg-slate-800 text-emerald-300">已結案</button>
+            </div>
+            <div class="flex gap-2 w-full sm:w-auto">
+              <input id="history-search" type="search" placeholder="搜尋標題、內容、符號或分類..." class="field-input px-3 py-1.5 text-xs flex-1 sm:w-64" />
+              <button id="btn-clear-search" class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300">清除</button>
+            </div>
+          </div>
+          <div id="history-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+        </section>
+
+        <!-- TAB 3: MACRO GRAPH -->
+        <section id="tab-graph" class="tab-panel hidden space-y-3">
+          <div class="glass-card p-3 space-y-2.5">
+            <div class="flex flex-wrap gap-2 items-center justify-between">
+              <div class="flex flex-wrap gap-1.5 items-center">
+                <button id="btn-toggle-link-mode" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">點對點連線（A→B）</button>
+                <button id="btn-toggle-select-mode" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">多選子圖推演</button>
+                <button id="btn-run-subgraph-ai" class="hidden px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-500 text-white">推演已選 <span id="subgraph-count">0</span> 筆子圖</button>
+                <button id="btn-ai-suggest-edges" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">AI 找關聯</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5 items-center">
+                <select id="graph-cat-filter" class="field-input px-2 py-1 text-xs">
+                  <option value="ALL">全部分類</option>
+                </select>
+                <select id="graph-layout-select" class="field-input px-2 py-1 text-xs">
+                  <option value="preset">還原已存排版</option>
+                  <option value="cose">力導向佈局</option>
+                  <option value="breadthfirst">時間流向佈局</option>
+                </select>
+                <button id="btn-save-graph-pos" class="px-3 py-1.5 rounded-lg text-xs bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 font-semibold">儲存排版</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap justify-between items-center gap-2 text-[11px] text-slate-400">
+              <span id="graph-status-hint">實線＝已確認關聯｜金虛線＝AI 建議（點擊採納或移除）｜金外框＝轉折鋪墊事件</span>
+              <span id="graph-stats-text"></span>
+            </div>
+          </div>
+          <div id="cy-graph"></div>
+          <div id="graph-inspector" class="hidden glass-card border-slate-700 p-4 text-sm space-y-2"></div>
+        </section>
+
+        <!-- TAB 4: STATS -->
+        <section id="tab-stats" class="tab-panel hidden space-y-4">
+          <div id="stats-kpis" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="glass-card p-4">
+              <h3 class="text-sm font-bold text-slate-200 mb-3">問事分類分布</h3>
+              <div class="h-64 flex items-center justify-center"><canvas id="chart-categories"></canvas></div>
+            </div>
+            <div class="glass-card p-4">
+              <h3 class="text-sm font-bold text-slate-200 mb-3">個人高頻核心符號 Top 10</h3>
+              <div class="h-64"><canvas id="chart-symbols"></canvas></div>
+            </div>
+            <div class="glass-card p-4">
+              <h3 class="text-sm font-bold text-slate-200 mb-3">事件角色：單純結局 vs. 轉折鋪墊</h3>
+              <div class="h-60 flex items-center justify-center"><canvas id="chart-roles"></canvas></div>
+            </div>
+            <div class="glass-card p-4">
+              <h3 class="text-sm font-bold text-slate-200 mb-3">覆盤應驗度分布</h3>
+              <div class="h-60"><canvas id="chart-accuracy"></canvas></div>
+            </div>
+          </div>
+
+          <!-- Symbol Cross Win-Rate Matrix -->
+          <div class="glass-card p-4 space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-amber-300">符號 × 結果／應驗率／轉折率 交叉實證矩陣</h3>
+                <p class="text-[11px] text-slate-400">點擊任一符號名稱，即可跳轉「追蹤與覆盤」頁篩選對應歷史紀錄。</p>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-700 text-slate-400">
+                    <th class="py-2 pr-3">核心符號</th>
+                    <th class="py-2 px-2">出現次數</th>
+                    <th class="py-2 px-2">已覆盤數</th>
+                    <th class="py-2 px-2">應驗率</th>
+                    <th class="py-2 px-2">轉折鋪墊率</th>
+                    <th class="py-2 pl-2">常見評價</th>
+                  </tr>
+                </thead>
+                <tbody id="stats-matrix-body" class="divide-y divide-slate-800/80"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: TREND, PROACTIVE ALERTS & MANTRAS -->
+        <section id="tab-trend" class="tab-panel hidden space-y-4">
+          <!-- Instant Local Proactive Radar -->
+          <div class="glass-card border-amber-500/30 p-4 space-y-3">
+            <div class="flex flex-wrap gap-2 items-center justify-between">
+              <div>
+                <h2 class="text-sm font-bold text-amber-400">即時風險與盲點雷達（免費・免後端）</h2>
+                <p class="text-xs text-slate-400 mt-0.5">每次開啟網頁自動巡檢：到期追蹤、14 天內逼近應期、近 30 天反覆起卦盲點。</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btn-run-proactive" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">執行 AI 主動預警推演</button>
+                <button id="btn-run-trend" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700">產出全歷史趨勢報告</button>
+              </div>
+            </div>
+            <div id="proactive-radar-grid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+          </div>
+
+          <!-- Personal Mantra Library (Phase 4) -->
+          <div class="glass-card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-indigo-300">個人斷卦口訣庫</h3>
+                <p class="text-[11px] text-slate-400">收藏你事後驗證過的經驗心法，解盤與反推時可自動注入給 AI 參照。</p>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input id="chk-mantras-enabled" type="checkbox" class="accent-amber-500 w-4 h-4" />
+                <span>AI 解盤自動參考口訣庫</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input id="mantra-tag" type="text" placeholder="標籤（如：求財）" class="field-input px-2.5 py-1.5 text-xs w-28" />
+              <input id="mantra-text" type="text" placeholder="輸入你的實戰斷卦口訣或體悟..." class="field-input px-3 py-1.5 text-xs flex-1 min-w-[200px]" />
+              <button id="btn-add-mantra" class="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold">新增口訣</button>
+            </div>
+            <div id="mantras-list" class="space-y-2"></div>
+          </div>
+
+          <!-- Trend & Alert Reports -->
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold text-slate-200 px-1">推演與預警報告紀錄</h3>
+            <div id="trend-reports-list" class="space-y-3"></div>
+          </div>
+        </section>
+
+        <!-- Mobile Inline Disclaimer -->
+        <footer class="lg:hidden mt-8 pt-4 border-t border-slate-800/60 text-[10px] leading-relaxed text-slate-500 text-center px-2">
+          本工具僅供奇門遁甲排盤、紀錄與個人決策覆盤參考，AI 解析不構成投資、醫療或法律建議。<br />
+          免登入模式下資料 100% 留存在你的裝置瀏覽器中；登入雲端帳號後由資料庫權限隔離保護。
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="lg:hidden mobile-nav fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur border-t border-slate-800/90 grid grid-cols-5 pt-1.5">
+    <button data-tab="cast" class="mobile-nav-btn nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] text-slate-400">
+      <span class="text-base leading-none">☯</span><span>起局</span>
+    </button>
+    <button data-tab="history" class="mobile-nav-btn nav-btn relative flex flex-col items-center gap-0.5 py-1 text-[10px] text-slate-400">
+      <span class="text-base leading-none">🗂</span><span>追蹤</span>
+      <span id="mob-due-dot" class="hidden absolute top-0.5 right-4 w-2 h-2 rounded-full bg-rose-400"></span>
+    </button>
+    <button data-tab="graph" class="mobile-nav-btn nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] text-slate-400">
+      <span class="text-base leading-none">🕸</span><span>圖譜</span>
+    </button>
+    <button data-tab="stats" class="mobile-nav-btn nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] text-slate-400">
+      <span class="text-base leading-none">📊</span><span>統計</span>
+    </button>
+    <button data-tab="trend" class="mobile-nav-btn nav-btn relative flex flex-col items-center gap-0.5 py-1 text-[10px] text-slate-400">
+      <span class="text-base leading-none">🧭</span><span>推演</span>
+      <span id="mob-alert-dot" class="hidden absolute top-0.5 right-4 w-2 h-2 rounded-full bg-amber-400"></span>
+    </button>
+  </nav>
+
+  <!-- MODAL 1: Record Detail & Deep Review -->
+  <div id="modal-detail" class="hidden fixed inset-0 z-50 bg-black/75 modal-backdrop flex items-end md:items-center justify-center p-0 md:p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-4 md:p-6 space-y-4">
+      <div class="flex justify-between items-start gap-3 border-b border-slate-800 pb-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="md-cat" class="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold"></span>
+            <span id="md-verdict" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300"></span>
+            <a id="md-drive-link" href="#" target="_blank" rel="noopener" class="hidden text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 hover:underline">查看原圖</a>
+          </div>
+          <h3 id="md-title" class="text-lg font-bold text-slate-100 mt-1.5"></h3>
+          <p id="md-meta" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button data-close="modal-detail" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
+      </div>
+
+      <div id="md-summary" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-sm text-amber-100 leading-relaxed"></div>
+
+      <!-- Compact Original 9-Palace Grid -->
+      <details id="md-chart-details" class="bg-slate-950/70 border border-slate-800 rounded-xl p-3" open>
+        <summary class="text-xs font-semibold text-amber-300 cursor-pointer">原始九宮盤面回顯</summary>
+        <div id="md-palace-grid" class="qimen-grid mt-2.5"></div>
+      </details>
+
+      <!-- Full AI Analysis -->
+      <details class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+        <summary class="text-xs font-semibold text-slate-300 cursor-pointer">展開原始完整 AI 解盤內容與問事背景</summary>
+        <div id="md-question-detail" class="text-xs text-slate-400 bg-slate-900/70 rounded-lg p-2.5 mt-2 whitespace-pre-wrap"></div>
+        <div id="md-full-analysis" class="prose-qimen mt-2"></div>
+      </details>
+
+      <!-- Linked Events Quick Overview -->
+      <div class="space-y-2 border-t border-slate-800 pt-3">
+        <h4 class="text-sm font-bold text-sky-300">相連事件脈絡（點擊直接跳轉）</h4>
+        <div id="md-linked-events" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Timeline Section -->
+      <div class="space-y-2 border-t border-slate-800 pt-3">
+        <h4 class="text-sm font-bold text-indigo-300">過程進度與轉折時間軸</h4>
+        <div id="md-timeline" class="space-y-2"></div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select id="log-type" class="field-input px-2.5 py-1.5 text-xs">
+              <option>進度推進</option><option>遇到關卡</option><option>找到解法</option><option>做法轉向</option><option>命運轉折點</option>
+            </select>
+            <input id="log-symbols" type="text" placeholder="對應符號（選填，如：空亡,馬星）" class="field-input px-2.5 py-1.5 text-xs" />
+            <input id="log-next-remind" type="date" title="順便更新下次提醒日" class="field-input px-2.5 py-1.5 text-xs" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input id="log-content" type="text" placeholder="紀錄遇到什麼關卡、怎麼解決，或轉變了什麼做法..." class="field-input flex-1 min-w-[180px] px-3 py-1.5 text-xs" />
+            <button id="btn-add-log" class="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold">新增節點</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Final Review & AI Reverse -->
+      <div class="space-y-2.5 border-t border-slate-800 pt-3">
+        <h4 class="text-sm font-bold text-emerald-300">最終覆盤與 AI 事後反推</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <select id="rev-status" class="field-input px-2.5 py-1.5 text-xs">
+            <option>進行中</option><option>已結案</option><option>已擱置</option>
+          </select>
+          <select id="rev-role" class="field-input px-2.5 py-1.5 text-xs">
+            <option>尚未定論</option><option>單純結局</option><option>階段過程與轉折鋪墊</option>
+          </select>
+          <select id="rev-accuracy" class="field-input px-2.5 py-1.5 text-xs">
+            <option>未填寫</option><option>完全應驗</option><option>部分應驗</option><option>未應驗</option><option>結果反轉</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="rev-actual-timing" type="text" placeholder="實際應期（例：2026年11月中旬）" class="field-input px-3 py-1.5 text-xs" />
+          <input id="rev-next-remind" type="date" title="下次追蹤提醒日期" class="field-input px-3 py-1.5 text-xs" />
+        </div>
+        <textarea id="rev-notes" rows="2" placeholder="當下看盤筆記..." class="w-full field-input p-2.5 text-xs"></textarea>
+        <textarea id="rev-outcome" rows="2" placeholder="事後實際結果..." class="w-full field-input p-2.5 text-xs"></textarea>
+        <textarea id="rev-reflection" rows="2" placeholder="事後反推心得（例如：原來那次卡關其實是鋪墊下一件事...）" class="w-full field-input p-2.5 text-xs"></textarea>
+        <div class="flex flex-wrap gap-2 items-center justify-between pt-1">
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-save-review" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">儲存覆盤更新</button>
+            <button id="btn-ai-reverse" class="px-4 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold text-xs">一鍵 AI 事後反推</button>
+            <button id="btn-detail-ics" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs">下載提醒 (.ics)</button>
+          </div>
+          <button id="btn-delete-record" class="px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs">刪除紀錄</button>
+        </div>
+        <div id="md-reverse-box" class="hidden bg-slate-950/80 border border-amber-500/30 rounded-xl p-3 mt-2 space-y-2">
+          <div id="md-reverse-content" class="prose-qimen"></div>
+          <div id="md-reverse-mantra-bar" class="hidden pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-indigo-300">提煉心法：<strong id="md-extracted-mantra"></strong></span>
+            <button id="btn-save-extracted-mantra" class="px-2.5 py-1 rounded bg-indigo-500 text-white font-semibold">收藏到口訣庫</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Palace Manual Calibration Editor -->
+  <div id="modal-palace-edit" class="hidden fixed inset-0 z-50 bg-black/75 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl p-5 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 id="pe-title" class="text-sm font-bold text-amber-300">微調宮位盤象</h3>
+        <button data-close="modal-palace-edit" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">天盤干</label>
+          <input id="pe-tiangan" type="text" placeholder="如：戊 或 戊/丙" class="w-full field-input px-2.5 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">地盤干</label>
+          <input id="pe-digan" type="text" placeholder="如：庚 或 辛/丙" class="w-full field-input px-2.5 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">九星</label>
+          <select id="pe-star" class="w-full field-input px-2.5 py-2">
+            <option value="">（無）</option>
+            <option>天蓬</option><option>天芮</option><option>天芮(禽)</option><option>天沖</option>
+            <option>天輔</option><option>天禽(寄坤)</option><option>天心</option><option>天柱</option>
+            <option>天任</option><option>天英</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">八門</label>
+          <select id="pe-door" class="w-full field-input px-2.5 py-2">
+            <option value="">（無）</option>
+            <option>休門</option><option>生門</option><option>傷門</option><option>杜門</option>
+            <option>景門</option><option>死門</option><option>驚門</option><option>開門</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-slate-400 mb-1">八神</label>
+          <select id="pe-god" class="w-full field-input px-2.5 py-2">
+            <option value="">（無）</option>
+            <option>值符</option><option>騰蛇</option><option>太陰</option><option>六合</option>
+            <option>白虎</option><option>玄武</option><option>九地</option><option>九天</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-slate-400 mb-1.5">特殊標記（可複選）</label>
+          <div id="pe-flags" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="btn-save-palace" class="flex-1 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">儲存此宮位修改</button>
+        <button data-close="modal-palace-edit" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2b: Chart Meta Editor -->
+  <div id="modal-meta-edit" class="hidden fixed inset-0 z-50 bg-black/75 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl p-5 space-y-3">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 class="text-sm font-bold text-amber-300">微調盤頭干支與值符值使</h3>
+        <button data-close="modal-meta-edit" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">四柱干支、節氣與局數</label>
+          <input id="me-ganzhi" type="text" class="w-full field-input px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">值符 / 值使</label>
+          <input id="me-zhifu" type="text" class="w-full field-input px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">核心符號標籤（逗號分隔）</label>
+          <input id="me-symbols" type="text" class="w-full field-input px-3 py-2" />
+        </div>
+      </div>
+      <button id="btn-save-meta" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">儲存盤頭資訊</button>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Create Graph Edge -->
+  <div id="modal-edge-create" class="hidden fixed inset-0 z-50 bg-black/75 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl p-5 space-y-3.5">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 class="text-sm font-bold text-amber-300">建立事件關聯連線</h3>
+        <button data-close="modal-edge-create" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div id="edge-modal-desc" class="text-xs text-slate-300 bg-slate-950 rounded-lg p-2.5 border border-slate-800"></div>
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1.5">關係類型</label>
+          <div id="edge-type-pills" class="flex flex-wrap gap-1.5">
+            <button type="button" data-rel="前因鋪墊" class="edge-rel-pill px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-semibold">前因鋪墊</button>
+            <button type="button" data-rel="觸發轉折" class="edge-rel-pill px-3 py-1 rounded-full bg-slate-800 text-slate-300">觸發轉折</button>
+            <button type="button" data-rel="做法轉向" class="edge-rel-pill px-3 py-1 rounded-full bg-slate-800 text-slate-300">做法轉向</button>
+            <button type="button" data-rel="因果回扣" class="edge-rel-pill px-3 py-1 rounded-full bg-slate-800 text-slate-300">因果回扣</button>
+            <button type="button" data-rel="同步呼應" class="edge-rel-pill px-3 py-1 rounded-full bg-slate-800 text-slate-300">同步呼應</button>
+            <button type="button" data-rel="自訂" class="edge-rel-pill px-3 py-1 rounded-full bg-slate-800 text-slate-300">自訂</button>
+          </div>
+          <input id="edge-custom-type" type="text" placeholder="請輸入自訂關係名稱" class="hidden mt-2 w-full field-input px-3 py-1.5" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">簡短標註（15字內，選填）</label>
+          <input id="edge-label-note" type="text" placeholder="例：離職促使啟動合夥" class="w-full field-input px-3 py-2" />
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button id="btn-confirm-edge" class="flex-1 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">確認建立連線</button>
+        <button data-close="modal-edge-create" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Mode A Free AI Copy-Prompt Workbench -->
+  <div id="modal-ai-copy" class="hidden fixed inset-0 z-50 bg-black/75 modal-backdrop flex items-end md:items-center justify-center p-0 md:p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5 space-y-3.5">
+      <div class="flex justify-between items-start gap-2 border-b border-slate-800 pb-2.5">
+        <div>
+          <h3 class="text-sm font-bold text-indigo-300">模式 A｜免費 AI 專家提詞工作台</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">複製下方提詞貼給免費版 ChatGPT / Gemini / Claude，再把 AI 的回覆貼回即可自動匯入！</p>
+        </div>
+        <button data-close="modal-ai-copy" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-slate-300 font-semibold">步驟 1：複製專業提詞</span>
+          <button id="btn-copy-prompt-text" class="px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-semibold">一鍵複製提詞</button>
+        </div>
+        <textarea id="ai-copy-prompt-box" rows="6" readonly class="w-full field-input p-2.5 text-[11px] font-mono text-slate-300"></textarea>
+      </div>
+
+      <div class="space-y-1.5 pt-1 border-t border-slate-800">
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-slate-300 font-semibold">步驟 2：貼回 AI 的回覆（JSON 或一般文字皆可）</span>
+        </div>
+        <textarea id="ai-paste-reply-box" rows="6" placeholder="在此貼上 ChatGPT / Gemini / Claude 的完整回覆..." class="w-full field-input p-2.5 text-xs"></textarea>
+      </div>
+
+      <div class="flex flex-wrap gap-2 justify-between items-center">
+        <button id="btn-copy-switch-b" class="text-[11px] text-amber-300 hover:underline">改用模式 B（自帶 API Key）免複製</button>
+        <div class="flex gap-2">
+          <button id="btn-apply-pasted-ai" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">解析並套用結果</button>
+          <button data-close="modal-ai-copy" class="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs">關閉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Auth / Cloud Member & VIP -->
+  <div id="modal-auth" class="hidden fixed inset-0 z-50 bg-black/75 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl p-5 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 class="text-base font-bold text-slate-100">會員帳號與 VIP 點數中心</h3>
+        <button data-close="modal-auth" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+
+      <!-- Logged Out View -->
+      <div id="auth-guest-view" class="space-y-3 text-xs">
+        <p class="text-slate-400 leading-relaxed">登入免費雲端會員後，你的起卦紀錄、時間軸、圖譜與口訣庫將透過權限隔離（RLS）自動跨手機與電腦同步。</p>
+        <button id="btn-google-login" class="w-full py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 transition">
+          <span>G</span><span>使用 Google 帳號一鍵登入</span>
+        </button>
+        <div class="flex items-center gap-2 text-slate-500 text-[10px]">
+          <div class="h-px flex-1 bg-slate-800"></div><span>或使用 Email 登入／註冊</span><div class="h-px flex-1 bg-slate-800"></div>
+        </div>
+        <div class="space-y-2">
+          <input id="auth-email" type="email" placeholder="Email 信箱" class="w-full field-input px-3 py-2" />
+          <input id="auth-password" type="password" placeholder="密碼（至少 6 碼）" class="w-full field-input px-3 py-2" />
+          <input id="auth-display-name" type="text" placeholder="顯示暱稱（註冊時選填）" class="w-full field-input px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-email-login" class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">登入帳號</button>
+          <button id="btn-email-signup" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold">免費註冊</button>
+        </div>
+        <p id="auth-status-msg" class="text-[11px] text-amber-300"></p>
+      </div>
+
+      <!-- Logged In View -->
+      <div id="auth-user-view" class="hidden space-y-3.5 text-xs">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span id="user-display-email" class="font-bold text-slate-100"></span>
+            <span id="user-tier-pill" class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold text-[10px]">FREE</span>
+          </div>
+          <div class="flex items-center justify-between text-slate-400">
+            <span>官方 VIP AI 剩餘點數：<strong id="user-credits-num" class="text-amber-300">0</strong> 次</span>
+            <span id="user-vip-expiry"></span>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-slate-300 font-semibold">兌換 VIP / AI 點數序號</label>
+          <div class="flex gap-2">
+            <input id="vip-code-input" type="text" placeholder="輸入序號（例：VIP-2027-XXXX）" class="flex-1 field-input px-3 py-2 uppercase" />
+            <button id="btn-redeem-vip" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold">兌換</button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-800 flex flex-col gap-2">
+          <button id="btn-import-local-cloud" class="w-full py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-semibold">將目前本機紀錄匯入此雲端帳號</button>
+          <button id="btn-logout" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">登出帳號</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: Unified Settings Center -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-black/75 modal-backdrop flex items-end md:items-center justify-center p-0 md:p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2.5">
+        <h3 class="text-base font-bold text-slate-100">系統設定、三軌 AI 與備份</h3>
+        <button data-close="modal-settings" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+
+      <!-- Settings Tabs -->
+      <div class="flex gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+        <button data-set-tab="ai" class="set-tab-btn flex-1 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold">AI 模式 (A/B/C)</button>
+        <button data-set-tab="cloud" class="set-tab-btn flex-1 py-1.5 rounded-lg text-slate-300">雲端與 GAS</button>
+        <button data-set-tab="backup" class="set-tab-btn flex-1 py-1.5 rounded-lg text-slate-300">備份與分類</button>
+      </div>
+
+      <!-- Settings Tab: AI -->
+      <div id="set-panel-ai" class="set-panel space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button type="button" data-ai-mode="COPY" class="ai-mode-card p-3 rounded-xl border border-slate-700 bg-slate-950 text-left space-y-1">
+            <div class="font-bold text-slate-100">模式 A｜免費複製</div>
+            <div class="text-[11px] text-slate-400">一鍵複製提詞給免費 ChatGPT / Gemini，完全 NT$0</div>
+          </button>
+          <button type="button" data-ai-mode="BYOK" class="ai-mode-card p-3 rounded-xl border border-slate-700 bg-slate-950 text-left space-y-1">
+            <div class="font-bold text-amber-300">模式 B｜自帶 Key</div>
+            <div class="text-[11px] text-slate-400">直連你的 Gemini 或 OpenAI Key，免經他人伺服器</div>
+          </button>
+          <button type="button" data-ai-mode="VIP" class="ai-mode-card p-3 rounded-xl border border-slate-700 bg-slate-950 text-left space-y-1">
+            <div class="font-bold text-indigo-300">模式 C｜官方 VIP</div>
+            <div class="text-[11px] text-slate-400">免設定直接解盤，登入後以 VIP 點數自動扣除</div>
+          </button>
+        </div>
+
+        <!-- Mode B Config -->
+        <div id="cfg-byok-box" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex flex-wrap gap-2 items-center justify-between">
+            <label class="font-semibold text-amber-300">自帶 AI 金鑰設定（僅存於你的瀏覽器）</label>
+            <select id="cfg-byok-provider" class="field-input px-2.5 py-1 text-xs">
+              <option value="gemini">Google Gemini（推薦・有免費層）</option>
+              <option value="openai">OpenAI 相容（OpenRouter / DeepSeek）</option>
+            </select>
+          </div>
+          <div id="cfg-gemini-fields" class="space-y-2">
+            <input id="cfg-gemini-key" type="password" placeholder="貼上你的 Gemini API Key（AIza...）" class="w-full field-input px-3 py-2" />
+            <input id="cfg-gemini-model" type="text" placeholder="模型名稱（預設 gemini-2.5-flash）" class="w-full field-input px-3 py-2" />
+            <details class="bg-slate-900/70 rounded-lg p-2.5 text-[11px] text-slate-400">
+              <summary class="cursor-pointer text-amber-300 font-semibold">1 分鐘免費取得 Gemini API Key 教學</summary>
+              <ol class="list-decimal pl-4 mt-1.5 space-y-1 leading-relaxed">
+                <li>開啟 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-sky-300 underline">Google AI Studio API Keys</a> 並登入 Google 帳號。</li>
+                <li>點擊「Create API key」產生一組免費金鑰。</li>
+                <li>複製貼回上方欄位並按「測試 AI 金鑰」即可使用（免費層即可滿足日常排盤）。</li>
+              </ol>
+            </details>
+          </div>
+          <div id="cfg-openai-fields" class="hidden space-y-2">
+            <input id="cfg-openai-base" type="url" placeholder="Base URL（預設 https://api.openai.com/v1）" class="w-full field-input px-3 py-2" />
+            <input id="cfg-openai-key" type="password" placeholder="API Key（sk-...）" class="w-full field-input px-3 py-2" />
+            <input id="cfg-openai-model" type="text" placeholder="模型名稱（例：gpt-4o-mini）" class="w-full field-input px-3 py-2" />
+          </div>
+          <button id="btn-test-byok" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-semibold">測試 AI 金鑰</button>
+        </div>
+
+        <!-- Mode C Info -->
+        <div id="cfg-vip-box" class="hidden bg-slate-950 border border-indigo-500/30 rounded-xl p-3.5 space-y-2">
+          <div class="text-indigo-300 font-semibold">官方 VIP 代理通道（免填 Key）</div>
+          <p class="text-[11px] text-slate-400">透過 Supabase Edge Function `qimen-ai-proxy` 安全呼叫 AI，每次成功解析扣除 1 點，失敗自動退點。</p>
+          <button id="btn-open-auth-from-cfg" class="px-3 py-1.5 rounded-lg bg-indigo-500 text-white font-semibold">開啟會員登入／兌換序號</button>
+        </div>
+
+        <button id="btn-save-ai-cfg" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">儲存 AI 模式設定</button>
+      </div>
+
+      <!-- Settings Tab: Cloud & GAS -->
+      <div id="set-panel-cloud" class="set-panel hidden space-y-3 text-xs">
+        <div class="space-y-2">
+          <label class="block text-slate-300 font-semibold">資料儲存模式</label>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" data-storage="local" class="storage-mode-card p-2.5 rounded-xl border border-slate-700 bg-slate-950 text-left">
+              <div class="font-bold text-slate-100">本機離線</div>
+              <div class="text-[10px] text-slate-400">免登入・資料僅存此裝置</div>
+            </button>
+            <button type="button" data-storage="supabase" class="storage-mode-card p-2.5 rounded-xl border border-slate-700 bg-slate-950 text-left">
+              <div class="font-bold text-emerald-300">雲端會員</div>
+              <div class="text-[10px] text-slate-400">跨手機電腦同步（推薦）</div>
+            </button>
+            <button type="button" data-storage="gas" class="storage-mode-card p-2.5 rounded-xl border border-slate-700 bg-slate-950 text-left">
+              <div class="font-bold text-amber-300">個人 GAS 試算表</div>
+              <div class="text-[10px] text-slate-400">進階自架 Google Sheets</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Personal GAS Box -->
+        <div id="cfg-gas-box" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+          <div class="font-semibold text-amber-300">個人 Google Apps Script (GAS) 試算表同步設定</div>
+          <input id="cfg-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full field-input px-3 py-2" />
+          <input id="cfg-gas-token" type="password" placeholder="APP_TOKEN（與 GAS 指令碼屬性一致）" class="w-full field-input px-3 py-2" />
+          <label class="flex items-center gap-2 text-slate-300">
+            <input id="cfg-use-gas-ai" type="checkbox" class="accent-amber-500" />
+            <span>在 GAS 模式下改由個人 GAS 後端代理呼叫 Gemini AI</span>
+          </label>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-save-gas-cfg" class="flex-1 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold">儲存並測試 GAS 連線</button>
+            <button id="btn-gen-gas-qr" class="px-3 py-2 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-semibold">產生手機配對 QR</button>
+          </div>
+          <p id="cfg-gas-status" class="text-[11px] text-slate-400"></p>
+          <div id="gas-qr-wrap" class="hidden pt-2 border-t border-slate-800 flex flex-col items-center gap-2">
+            <div id="gas-qr-box" class="rounded-lg bg-white p-2 inline-flex items-center justify-center"></div>
+            <p class="text-[10px] text-slate-400 text-center">用手機掃描或複製配對連結開啟，即可自動套用 GAS 網址與權杖（僅於本機產生）。</p>
+            <button id="btn-copy-pair-url" class="text-[11px] px-3 py-1 rounded bg-slate-800 text-amber-300 border border-slate-700">複製配對連結</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Tab: Backup & Categories -->
+      <div id="set-panel-backup" class="set-panel hidden space-y-3.5 text-xs">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="font-semibold text-slate-200">資料備份與還原</span>
+            <span id="last-backup-text" class="text-[11px] text-slate-400">尚未匯出備份</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-export-json" class="py-2 rounded-lg bg-amber-500 text-slate-950 font-bold">匯出 JSON 備份</button>
+            <label class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-center cursor-pointer">
+              匯入 JSON 還原
+              <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+            </label>
+          </div>
+          <p class="text-[10px] text-slate-500">提醒：iOS Safari 若超過 7 天未開啟且未加入主畫面，系統有機會自動清除網頁儲存空間，建議加入主畫面並定期匯出備份（或登入雲端帳號）。</p>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+          <div class="font-semibold text-slate-200">自訂問事分類</div>
+          <div class="flex gap-2">
+            <input id="new-cat-input" type="text" placeholder="輸入新分類（如：搬家買房）" class="flex-1 field-input px-3 py-1.5" />
+            <button id="btn-add-cat" class="px-3 py-1.5 rounded-lg bg-indigo-500 text-white font-semibold">新增</button>
+          </div>
+          <div id="custom-cats-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-wrap gap-2 justify-between items-center">
+          <span class="text-slate-400">本機示範資料管理</span>
+          <div class="flex gap-2">
+            <button id="btn-reset-demo" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700">還原示範資料</button>
+            <button id="btn-clear-local" class="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30">清空本機紀錄</button>
+          </div>
+        </div>
+
+        <div id="pwa-tip-box" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-[11px] text-emerald-200 space-y-1">
+          <div class="font-bold">手機加入主畫面（離線也能起局）</div>
+          <div>iPhone Safari：點底部「分享」➔「加入主畫面」｜Android Chrome：點右上角「⋮」➔「安裝應用程式」。</div>
+          <button id="btn-install-pwa-settings" class="hidden mt-1 px-3 py-1 rounded bg-emerald-500 text-slate-950 font-bold">立即安裝 App</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: Generic Confirm Dialog (replaces window.confirm) -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-[70] bg-black/75 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-sm rounded-2xl p-5 space-y-4">
+      <h3 id="confirm-title" class="text-sm font-bold text-slate-100">確認操作</h3>
+      <p id="confirm-message" class="text-xs text-slate-300 leading-relaxed"></p>
+      <div class="flex justify-end gap-2">
+        <button id="btn-confirm-cancel" class="px-4 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs">取消</button>
+        <button id="btn-confirm-ok" class="px-4 py-1.5 rounded-lg bg-rose-500 text-white font-bold text-xs">確認</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

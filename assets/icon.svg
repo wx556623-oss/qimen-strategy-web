@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="url(#gold)" stroke-width="6" stroke-opacity="0.45"/>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="url(#gold)" stroke-width="5" stroke-opacity="0.55" stroke-dasharray="16 10"/>
+  <polygon points="256,64 392,120 448,256 392,392 256,448 120,392 64,256 120,120" fill="none" stroke="url(#gold)" stroke-width="4" stroke-opacity="0.35"/>
+  <rect x="136" y="136" width="240" height="240" rx="28" fill="#0f172a" fill-opacity="0.72" stroke="url(#gold)" stroke-width="6"/>
+  <line x1="216" y1="136" x2="216" y2="376" stroke="#f59e0b" stroke-opacity="0.18" stroke-width="2"/>
+  <line x1="296" y1="136" x2="296" y2="376" stroke="#f59e0b" stroke-opacity="0.18" stroke-width="2"/>
+  <line x1="136" y1="216" x2="376" y2="216" stroke="#f59e0b" stroke-opacity="0.18" stroke-width="2"/>
+  <line x1="136" y1="296" x2="376" y2="296" stroke="#f59e0b" stroke-opacity="0.18" stroke-width="2"/>
+  <text x="256" y="316" font-family="Noto Sans TC, Microsoft JhengHei, PingFang TC, sans-serif" font-size="180" font-weight="800" fill="url(#gold)" text-anchor="middle">奇</text>
+</svg>
